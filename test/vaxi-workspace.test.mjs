@@ -13,6 +13,7 @@ const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url)
 const middleware = await readFile(new URL('../middleware.ts', import.meta.url), 'utf8');
 const layout = await readFile(new URL('../app/layout.tsx', import.meta.url), 'utf8');
 const sqlFoundation = await readFile(new URL('../database/migrations/001_vaxi_platform_core.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../database/migrations/002_vaxi_academy_paths_certificates.sql', import.meta.url), 'utf8');
 const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
 const backendPackage = JSON.parse(await readFile(new URL('../backend/package.json', import.meta.url), 'utf8'));
 const backendAppModule = await readFile(new URL('../backend/src/app.module.ts', import.meta.url), 'utf8');
@@ -70,17 +71,27 @@ test('model registry names each requested model family and supports multi-model 
 test('AI execution is not presented as live while no model provider is connected', () => {
   assert.match(body, /NOT CONNECTED/);
   assert.match(behavior, /Live AI generation is not enabled|Live AI generation is not available/);
-  assert.match(behavior, /Provider secrets must be added by an administrator to a server-side secrets vault/);
+  assert.match(behavior, /Provider API keys are never entered into VAXI/);
+  assert.match(behavior, /Azure Key Vault/);
 });
 
-test('account onboarding retains both named providers and sensitive-data boundaries', () => {
+test('external AI work guide is separate from VAXI account onboarding', () => {
   assert.match(body, /micro1 · AI training work/);
   assert.match(body, /https:\/\/www\.micro1\.ai\/experts\/opportunities/);
-  assert.match(body, /https:\/\/talent\.micro1\.ai\/login/);
-  assert.match(body, /Meridian Microfinance Bank/);
-  assert.match(body, /ONLINE SIGNUP UNAVAILABLE/);
-  assert.match(body, /https:\/\/www\.cbn\.gov\.ng\/supervision\/fi\.html/);
-  assert.match(body, /BVN, NIN, passwords, one-time codes/);
+  assert.match(body, /separate from VAXI OS accounts and platform functionality/);
+  assert.match(body, /sensitive information only through micro1/);
+  assert.doesNotMatch(body, /Meridian|Microfinance/i);
+});
+
+test('Academy exposes live paths, learner progress, projects, certificates, and tutor routes', () => {
+  assert.match(behavior, /courses\/learning-paths/);
+  assert.match(behavior, /courses\/overview/);
+  assert.match(behavior, /lessons\/\$\{encodeURIComponent\(lesson\.id\)\}\/projects/);
+  assert.match(behavior, /models\/generate/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS learning_certificates/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS course_project_submissions/);
+  assert.match(body, /academyCatalog/);
+  assert.match(body, /academyCertificates/);
 });
 
 test('workspace is mobile-aware and honors reduced-motion preferences', () => {

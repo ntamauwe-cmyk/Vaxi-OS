@@ -1,9 +1,11 @@
-import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { POSTGRES_POOL } from '../tokens';
 import type { SubmitLessonDto } from './submit-lesson.dto';
+import type { SubmitProjectDto } from './submit-project.dto';
 
 type AssessmentQuestion = { id: string; question: string; options: string[]; answerIndex: number; explanation: string };
 const assessmentForLearners = (assessment: AssessmentQuestion[]) => assessment.map(({ id, question, options }) => ({ id, question, options }));
@@ -25,6 +27,104 @@ export class CoursesService {
            WHEN 'expert' THEN 4 ELSE 5 END, course.title`,
     );
     return result.rows;
+  }
+
+  async paths() {
+    if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
+    const result = await this.postgres.query(
+      `SELECT path.id, path.slug, path.title, path.summary, path.level, path.skill_tags AS "skillTags",
+              COALESCE(jsonb_agg(jsonb_build_object(
+                'slug', course.slug, 'title', course.title, 'level', course.level,
+                'estimatedMinutes', course.estimated_minutes, 'position', item.position
+              ) ORDER BY item.position) FILTER (WHERE course.id IS NOT NULL), '[]'::jsonb) AS courses
+       FROM learning_paths path
+       LEFT JOIN learning_path_courses item ON item.path_id = path.id
+       LEFT JOIN courses course ON course.id = item.course_id AND course.status = 'published'
+       WHERE path.status = 'published'
+       GROUP BY path.id ORDER BY CASE path.level WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2
+         WHEN 'advanced' THEN 3 WHEN 'expert' THEN 4 ELSE 5 END, path.title`,
+    );
+    return result.rows;
+  }
+
+  async overview(principal: VaxiPrincipal) {
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT path.id, path.slug, path.title, path.summary, path.level, path.skill_tags AS "skillTags",
+                count(course.id)::int AS "courseCount",
+                count(enrollment.course_id) FILTER (WHERE enrollment.status = 'completed')::int AS "completedCourses",
+                COALESCE(round(avg(enrollment.progress_percent) FILTER (WHERE enrollment.course_id IS NOT NULL), 1), 0) AS "progressPercent",
+                COALESCE(jsonb_agg(jsonb_build_object(
+                  'slug', course.slug, 'title', course.title, 'level', course.level,
+                  'estimatedMinutes', course.estimated_minutes, 'position', item.position,
+                  'progressPercent', COALESCE(enrollment.progress_percent, 0),
+                  'status', enrollment.status
+                ) ORDER BY item.position) FILTER (WHERE course.id IS NOT NULL), '[]'::jsonb) AS courses
+         FROM learning_paths path
+         JOIN learning_path_courses item ON item.path_id = path.id
+         JOIN courses course ON course.id = item.course_id AND course.status = 'published'
+         LEFT JOIN learning_enrollments enrollment ON enrollment.course_id = course.id
+           AND enrollment.tenant_id = $1 AND enrollment.user_id = $2
+         WHERE path.status = 'published'
+         GROUP BY path.id ORDER BY CASE path.level WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2
+           WHEN 'advanced' THEN 3 WHEN 'expert' THEN 4 ELSE 5 END, path.title`,
+        [tenantId, principal.userId],
+      );
+      const certificates = await client.query(
+        `SELECT certificate.certificate_code AS "certificateCode", course.slug AS "courseSlug",
+                course.title AS "courseTitle", certificate.issued_at AS "issuedAt"
+         FROM learning_certificates certificate JOIN courses course ON course.id = certificate.course_id
+         WHERE certificate.tenant_id = $1 AND certificate.user_id = $2 ORDER BY certificate.issued_at DESC`,
+        [tenantId, principal.userId],
+      );
+      const failures = await client.query(
+        `SELECT course.slug AS "courseSlug", course.title AS "courseTitle", lesson.title AS "lessonTitle", attempt.score
+         FROM lesson_attempts attempt
+         JOIN courses course ON course.id = attempt.course_id
+         JOIN course_lessons lesson ON lesson.id = attempt.lesson_id AND lesson.course_id = attempt.course_id
+         WHERE attempt.tenant_id = $1 AND attempt.user_id = $2 AND attempt.passed = false
+         ORDER BY attempt.attempted_at DESC LIMIT 1`, [tenantId, principal.userId],
+      );
+      const courses = result.rows.flatMap((path) => path.courses);
+      const active = courses.find((course) => course.status === 'enrolled' && Number(course.progressPercent) < 100);
+      const next = courses.find((course) => course.status !== 'completed');
+      const adaptiveRecommendation = failures.rows[0]
+        ? { courseSlug: failures.rows[0].courseSlug, courseTitle: failures.rows[0].courseTitle,
+            reason: `Review “${failures.rows[0].lessonTitle}” and retry its knowledge check after scoring ${failures.rows[0].score}%.` }
+        : active
+          ? { courseSlug: active.slug, courseTitle: active.title, reason: 'Continue your active course and complete its next lesson.' }
+          : next
+            ? { courseSlug: next.slug, courseTitle: next.title, reason: 'This is the next unfinished course in your selected learning tracks.' }
+            : null;
+      return { paths: result.rows, certificates: certificates.rows, adaptiveRecommendation };
+    });
+  }
+
+  async certificates(principal: VaxiPrincipal) {
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT certificate.certificate_code AS "certificateCode", course.slug AS "courseSlug",
+                course.title AS "courseTitle", certificate.issued_at AS "issuedAt"
+         FROM learning_certificates certificate JOIN courses course ON course.id = certificate.course_id
+         WHERE certificate.tenant_id = $1 AND certificate.user_id = $2 ORDER BY certificate.issued_at DESC`,
+        [tenantId, principal.userId],
+      );
+      return result.rows;
+    });
+  }
+
+  async verifyCertificate(code: string) {
+    if (!/^VAXI-[A-F0-9]{24}$/.test(code)) throw new NotFoundException('Certificate not found.');
+    if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
+    const result = await this.postgres.query(
+      `SELECT course_title AS "courseTitle", course_level AS level, issued_at AS "issuedAt",
+              certificate_code AS "certificateCode"
+       FROM vaxi_verify_academy_certificate($1)`, [code],
+    );
+    if (!result.rows[0]) throw new NotFoundException('Certificate not found.');
+    return { ...result.rows[0], status: 'valid' };
   }
 
   async publicCourse(slug: string) {
@@ -67,17 +167,57 @@ export class CoursesService {
          FROM learning_enrollments WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3`,
         [tenantId, principal.userId, course.rows[0].id],
       );
+      const projects = await client.query(
+        `SELECT lesson_id AS "lessonId", status, submitted_at AS "submittedAt", reviewer_feedback AS "reviewerFeedback"
+         FROM course_project_submissions WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3`,
+        [tenantId, principal.userId, course.rows[0].id],
+      );
+      const projectByLesson = new Map(projects.rows.map((project) => [project.lessonId, project]));
       return {
         ...course.rows[0], enrollment: enrollment.rows[0] ?? null,
         lessons: lessons.rows.map((lesson) => ({
           ...lesson,
+          projectSubmission: projectByLesson.get(lesson.id) ?? null,
           assessment: assessmentForLearners(lesson.assessment as AssessmentQuestion[]),
         })),
       };
     });
   }
 
+  submitProject(principal: VaxiPrincipal, slug: string, lessonId: string, input: SubmitProjectDto) {
+    this.assertLearner(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const course = await this.courseId(client, slug);
+      const enrolled = await client.query(
+        `SELECT 1 FROM learning_enrollments WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3 AND status = 'enrolled'`,
+        [tenantId, principal.userId, course.id],
+      );
+      if (!enrolled.rows[0]) throw new BadRequestException('Enroll in this course before submitting its project.');
+      const lesson = await client.query(
+        `SELECT id FROM course_lessons WHERE course_id = $1 AND id = $2 AND length(project_prompt) > 0`,
+        [course.id, lessonId],
+      );
+      if (!lesson.rows[0]) throw new NotFoundException('Project not found in this course.');
+      const result = await client.query(
+        `INSERT INTO course_project_submissions (tenant_id, user_id, course_id, lesson_id, submission_markdown)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, user_id, course_id, lesson_id) DO UPDATE SET
+           submission_markdown = EXCLUDED.submission_markdown, status = 'submitted', submitted_at = now(),
+           reviewer_id = NULL, reviewed_at = NULL, reviewer_feedback = ''
+         RETURNING id, status, submitted_at AS "submittedAt"`,
+        [tenantId, principal.userId, course.id, lessonId, input.submissionMarkdown.trim()],
+      );
+      await client.query(
+        `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome)
+         VALUES ($1, $2, 'learning.project_submitted', 'course_project', $3, 'success')`, [tenantId, principal.userId, result.rows[0].id],
+      );
+      return result.rows[0];
+    });
+  }
+
   enroll(principal: VaxiPrincipal, slug: string) {
+    this.assertLearner(principal);
     const tenantId = this.requireTenant(principal);
     return this.database.withTenant(principal, tenantId, async (client) => {
       const course = await this.courseId(client, slug);
@@ -96,7 +236,38 @@ export class CoursesService {
     });
   }
 
+  enrollPath(principal: VaxiPrincipal, slug: string) {
+    this.assertLearner(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const path = await client.query(
+        `SELECT path.id, path.title FROM learning_paths path WHERE path.slug = $1 AND path.status = 'published'`, [slug],
+      );
+      if (!path.rows[0]) throw new NotFoundException('Published learning path not found.');
+      const courses = await client.query(
+        `SELECT course.id FROM learning_path_courses item JOIN courses course ON course.id = item.course_id
+         WHERE item.path_id = $1 AND course.status = 'published' AND item.required = true`, [path.rows[0].id],
+      );
+      if (!courses.rows.length) throw new BadRequestException('This learning path has no published courses.');
+      for (const course of courses.rows) {
+        await client.query(
+          `INSERT INTO learning_enrollments (tenant_id, user_id, course_id) VALUES ($1, $2, $3)
+           ON CONFLICT (tenant_id, user_id, course_id) DO UPDATE SET
+             status = CASE WHEN learning_enrollments.status = 'completed' THEN 'completed' ELSE 'enrolled' END`,
+          [tenantId, principal.userId, course.id],
+        );
+      }
+      await client.query(
+        `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
+         VALUES ($1, $2, 'learning.path_enrolled', 'learning_path', $3, 'success', $4::jsonb)`,
+        [tenantId, principal.userId, path.rows[0].id, JSON.stringify({ courseCount: courses.rows.length })],
+      );
+      return { pathTitle: path.rows[0].title, enrolledCourses: courses.rows.length };
+    });
+  }
+
   submit(principal: VaxiPrincipal, slug: string, lessonId: string, input: SubmitLessonDto) {
+    this.assertLearner(principal);
     const tenantId = this.requireTenant(principal);
     return this.database.withTenant(principal, tenantId, async (client) => {
       const course = await this.courseId(client, slug);
@@ -174,6 +345,14 @@ export class CoursesService {
            completed_at = CASE WHEN $4 = 100 THEN COALESCE(completed_at, now()) ELSE NULL END
          WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3`, [tenantId, principal.userId, course.id, percent],
       );
+      if (percent === 100) {
+        const certificateCode = `VAXI-${randomBytes(12).toString('hex').toUpperCase()}`;
+        await client.query(
+          `INSERT INTO learning_certificates (certificate_code, tenant_id, user_id, course_id)
+           VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, user_id, course_id) DO NOTHING`,
+          [certificateCode, tenantId, principal.userId, course.id],
+        );
+      }
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
          VALUES ($1, $2, 'learning.assessment_submitted', 'course_lesson', $3, 'success', $4::jsonb)`,
@@ -191,6 +370,12 @@ export class CoursesService {
   private requireTenant(principal: VaxiPrincipal): string {
     if (!principal.tenantId) throw new BadRequestException('Select a workspace with the X-Tenant-ID header.');
     return principal.tenantId;
+  }
+
+  private assertLearner(principal: VaxiPrincipal) {
+    if (!['owner', 'admin', 'developer', 'researcher', 'learner'].includes(principal.tenantRole ?? '')) {
+      throw new ForbiddenException('A learner, researcher, developer, or workspace administrator role is required.');
+    }
   }
 
   private async courseId(client: PoolClient, slug: string): Promise<{ id: string }> {

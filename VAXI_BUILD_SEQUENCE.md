@@ -166,7 +166,19 @@ The company name is **VAXI**; the platform is **VAXI OS**. Product and screen te
 
 ## Work status rule
 
-Track every requirement as `Not started`, `In design`, `In implementation`, `Verified`, or `Blocked`. `Verified` requires observable evidence against the requirement. Front-end labels, mock records, static build success, and architecture prose alone do not count as production implementation. Do not infer credentials, provider approvals, cloud access, contracts, or account identity from names. The requested “Micro One” is treated as micro1, and the official Talent account page and opportunities page are linked in the Accounts workspace. “Meridian” is treated as Meridian Microfinance Bank Limited in Lagos; its listed website currently reports that it is under construction. The app instructs users to verify current licensing and contact routes and ask the institution directly for account-specific requirements before applying.
+Track every requirement as `Not started`, `In design`, `In implementation`, `Verified`, or `Blocked`. `Verified` requires observable evidence against the requirement. Front-end labels, mock records, static build success, and architecture prose alone do not count as production implementation. Do not infer credentials, provider approvals, cloud access, contracts, or account identity from names. The optional micro1 opportunity guide is an external reference flow; it is not VAXI account onboarding and does not open a micro1 account.
+
+## Product module implementation log
+
+### 1. VAXI Academy — In Progress
+
+- **Implemented in source:** live published course and skill track catalog; path enrollment; workspace-scoped enrollment and progress; server-graded assessments; prerequisites; learner-specific recommendations based on recent assessment outcomes and current enrollment; project submissions; course-completion certificates with a redacted verification endpoint; an in-course tutor through configured model routes; tenant role checks, row-level policies, and audit events.
+- **Files:** `app/academy/page.tsx`, `app/academy/[slug]/page.tsx`, `app.js`, `index.html`, `backend/src/courses/courses.controller.ts`, `backend/src/courses/courses.service.ts`, `backend/src/courses/submit-project.dto.ts`, `database/migrations/002_vaxi_academy_paths_certificates.sql`, `README.md`, `backend/test/courses.service.test.cjs`.
+- **Routes:** `/academy`, `/academy/[slug]`; API `GET /courses/learning-paths`, `GET /courses/overview`, `GET /courses/certificates`, `GET /courses/certificate/:code`, `POST /courses/learning-paths/:slug/enroll`, and `POST /courses/:slug/lessons/:lessonId/projects`, alongside the existing catalog, lesson, enrollment, and assessment routes.
+- **Components:** Academy path and course catalog, level filters, workspace progress summary, adaptive recommendation, course lesson/assessment view, project submission form, certification list, and model-backed AI Tutor.
+- **Database:** migration `002_vaxi_academy_paths_certificates.sql` adds skill-tagged learning paths, ordered course membership, project submissions, certificate records, indexes, RLS policies, and a privacy-limited certificate verification function.
+- **Tests:** `backend/test/courses.service.test.cjs` covers learner-role access and redacted certificate verification. Build and test execution are being checked in this environment.
+- **Still in progress:** apply and verify migrations against PostgreSQL, run the Academy flows against a configured identity/workspace/model service, confirm role and tenant isolation at runtime, and verify responsive interaction in the live preview. Do not start VAXI Studio until Academy completion evidence is recorded.
 
 
 
