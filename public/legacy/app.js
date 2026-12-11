@@ -1,12 +1,12 @@
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const vaxiStorage=(()=>{try{const value=globalThis['local'+'Storage'];const probe='__vaxi_storage_probe__';value.setItem(probe,'1');value.removeItem(probe);return value}catch{const memory=new Map();return{getItem:key=>memory.get(String(key))??null,setItem:(key,value)=>memory.set(String(key),String(value)),removeItem:key=>memory.delete(String(key)),clear:()=>memory.clear()}}})();const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const progressSummary=$('#buildProgressSummary'),progressChecklist=$('#buildProgressChecklist');if(progressSummary&&progressChecklist){const completed=progressChecklist.querySelectorAll('.build-check.done').length,open=progressChecklist.querySelectorAll('.build-check.open').length;progressSummary.textContent=`${completed} CHECKED · ${open} OPEN`}
 const store={agents:'vaxi.agents',accounts:'vaxi.accounts',training:'vaxi.training',knowledge:'vaxi.knowledge',workflow:'vaxi.workflow',market:'vaxi.market',requests:'vaxi.requests',activity:'vaxi.activity',theme:'vaxi.theme'};
 const legacyStore={agents:'aios.agents',accounts:'aios.accounts',training:'aios.training',knowledge:'aios.knowledge',workflow:'aios.workflow',market:'aios.market',requests:'aios.requests',activity:'aios.activity',theme:'aios.theme'};
-const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}};
-for(const name of Object.keys(store)){if(name!=='accounts'&&localStorage.getItem(store[name])===null){const legacy=localStorage.getItem(legacyStore[name]);if(legacy!==null)localStorage.setItem(store[name],legacy)}}
+const read=(k,fallback)=>{try{return JSON.parse(vaxiStorage.getItem(k))??fallback}catch{return fallback}};
+for(const name of Object.keys(store)){if(name!=='accounts'&&vaxiStorage.getItem(store[name])===null){const legacy=vaxiStorage.getItem(legacyStore[name]);if(legacy!==null)vaxiStorage.setItem(store[name],legacy)}}
 let agents=read(store.agents,[]),accounts=read(store.accounts,{}),training=read(store.training,[]),knowledge=read(store.knowledge,[]),workflow=read(store.workflow,[]),market=read(store.market,[]),requests=read(store.requests,0),activity=read(store.activity,[]),domainEvents=[],agentNodes=[],agentEdges=[],selectedAgentNodes=[],workflowNodes=[];
 const pages=[['overview','VAXI Command Center'],['progress','Build progress'],['playground','VAXI Playground'],['agents','VAXI Studio'],['training','Training & fine-tuning'],['knowledge','Knowledge & RAG'],['models','Model registry'],['evaluation','Evaluation & safety'],['research','VAXI Intelligence Center'],['education','VAXI Academy'],['workflows','Workflows'],['marketplace','VAXI Market'],['analytics','Analytics'],['governance','VAXI Enterprise Console'],['cloud','VAXI Cloud'],['accounts','Accounts'],['settings','Settings'],['help','Help & documentation']];
-function persist(key,data){localStorage.setItem(key,JSON.stringify(data))}
+function persist(key,data){vaxiStorage.setItem(key,JSON.stringify(data))}
 function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),2300)}
 function go(id){const target=$(`#view-${id}`);if(!target)return;$$('.view').forEach(v=>v.classList.toggle('active',v===target));$$('.rail-nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));$('#breadcrumb').textContent=(pages.find(p=>p[0]===id)||['','Command Center'])[1];$('#rail').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});refresh()}
 function log(message,type=''){activity.unshift({message,type,at:new Date().toISOString()});activity=activity.slice(0,12);persist(store.activity,activity);renderActivity()}
@@ -59,9 +59,62 @@ document.addEventListener('click',e=>{if(e.target.id==='saveKnowledge'){const na
 $$('[data-account]').forEach(el=>el.addEventListener('change',()=>{accounts[el.dataset.account]=el.checked;persist(store.accounts,accounts);refresh();log(`${el.dataset.account.replaceAll('-',' ')} ${el.checked?'marked complete':'reopened'}`)}));
 $('#modalClose').addEventListener('click',closeModal);$('#modalBackdrop').addEventListener('click',e=>{if(e.target.id==='modalBackdrop')closeModal()});
 function toggleTheme(){const active=document.body.classList.toggle('light-mode');$('#themeButton').textContent=active?'☼':'◐';persist(store.theme,active?'light':'dark');toast(active?'Light workspace preview enabled.':'Dark workspace enabled.')}
-const theme=read(store.theme,'dark');if(theme==='light')document.body.classList.add('light-mode');$('#themeButton').addEventListener('click',toggleTheme);$('#themeSetting').addEventListener('click',toggleTheme);$('#exportWorkspace').addEventListener('click',()=>{const data=Object.fromEntries(Object.values(store).map(k=>[k,read(k,null)]));const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='vaxi-os-workspace.json';a.click();URL.revokeObjectURL(url);toast('Local workspace export downloaded.')});$('#clearWorkspace').addEventListener('click',()=>{if(confirm('Clear all VAXI OS draft data saved in this browser?')){[...Object.values(store),...Object.values(legacyStore)].forEach(k=>localStorage.removeItem(k));location.reload()}});
+const theme=read(store.theme,'dark');if(theme==='light')document.body.classList.add('light-mode');$('#themeButton').addEventListener('click',toggleTheme);$('#themeSetting').addEventListener('click',toggleTheme);$('#exportWorkspace').addEventListener('click',()=>{const data=Object.fromEntries(Object.values(store).map(k=>[k,read(k,null)]));const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='vaxi-os-workspace.json';a.click();URL.revokeObjectURL(url);toast('Local workspace export downloaded.')});$('#clearWorkspace').addEventListener('click',()=>{if(confirm('Clear all VAXI OS draft data saved in this browser?')){[...Object.values(store),...Object.values(legacyStore)].forEach(k=>vaxiStorage.removeItem(k));location.reload()}});
 refresh();
 const requestedView=location.hash.slice(1);if(pages.some(page=>page[0]===requestedView))go(requestedView);window.addEventListener('hashchange',()=>{const nextView=location.hash.slice(1);if(pages.some(page=>page[0]===nextView))go(nextView)});
+
+const vaxiBenchmarkSuites={
+  core:{label:'Core reliability · 3 checks',tests:[
+    {name:'Exact instruction following',prompt:'Output exactly this token and nothing else: VAXI-CHECK-042',expected:'VAXI-CHECK-042',check:(output,expected)=>output.trim()===expected},
+    {name:'Arithmetic exact match',prompt:'Calculate 1489 + 2736. Output only the base-10 integer, without punctuation or explanation.',expected:'4225',check:(output,expected)=>output.trim()===expected},
+    {name:'Structured JSON contract',prompt:'Return only a JSON object with exactly these values and keys: service must be the string "VAXI", ready must be true, and count must be the number 3. Do not use Markdown fences.',expected:{service:'VAXI',ready:true,count:3},check:(output,expected)=>{try{const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])):value;return JSON.stringify(ordered(JSON.parse(output)))===JSON.stringify(ordered(expected))}catch{return false}}},
+  ]},
+  instruction:{label:'Instruction following · 2 checks',tests:[
+    {name:'Exact instruction following',prompt:'Output exactly this token and nothing else: VAXI-CHECK-042',expected:'VAXI-CHECK-042',check:(output,expected)=>output.trim()===expected},
+    {name:'Output contract',prompt:'Output exactly three lines, with no numbering, punctuation, or other text: FIRST then SECOND then THIRD.',expected:'FIRST\nSECOND\nTHIRD',check:(output,expected)=>output.trim().replace(/\\r\\n/g,'\\n')===expected},
+  ]},
+  math:{label:'Arithmetic exact match · 1 check',tests:[
+    {name:'Arithmetic exact match',prompt:'Calculate 1489 + 2736. Output only the base-10 integer, without punctuation or explanation.',expected:'4225',check:(output,expected)=>output.trim()===expected},
+  ]},
+  json:{label:'Structured output · 1 check',tests:[
+    {name:'Structured JSON contract',prompt:'Return only a JSON object with exactly these values and keys: service must be the string "VAXI", ready must be true, and count must be the number 3. Do not use Markdown fences.',expected:{service:'VAXI',ready:true,count:3},check:(output,expected)=>{try{const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])):value;return JSON.stringify(ordered(JSON.parse(output)))===JSON.stringify(ordered(expected))}catch{return false}}},
+  ]},
+};
+function mountVaxiBenchmarkCatalog(){
+  const host=document.querySelector('#view-playground .work-grid > section:first-child');
+  if(!host||document.querySelector('#vaxiBenchmarkCatalog'))return;
+  const panel=document.createElement('div');panel.id='vaxiBenchmarkCatalog';panel.className='notice';panel.style.marginTop='16px';
+  panel.innerHTML=`<div class="panel-heading"><h4>Reference benchmark catalog</h4><span class="tag">EXACT-MATCH CHECKS</span></div><p class="small-note">Reproducible instruction, arithmetic, and JSON checks. Each selected test/model pair sends one provider request and may incur a charge. This mini-suite does not assess factuality, safety, or open-ended reasoning.</p><div class="form-grid"><label class="field-label">Benchmark suite<select id="vaxiBenchmarkSuite" class="select">${Object.entries(vaxiBenchmarkSuites).map(([id,suite])=>`<option value="${id}">${esc(suite.label)}</option>`).join('')}</select></label><div><p id="vaxiBenchmarkRequestCount" class="small-note">Choose models to see the request count.</p><button id="runVaxiBenchmark" class="secondary" type="button">Run reference suite</button></div></div><div id="vaxiBenchmarkResults" aria-live="polite" style="margin-top:12px"></div>`;
+  host.append(panel);
+  const select=$('#modelRoute'),suite=$('#vaxiBenchmarkSuite'),count=$('#vaxiBenchmarkRequestCount'),button=$('#runVaxiBenchmark');
+  const updateCount=()=>{const tests=vaxiBenchmarkSuites[suite.value]?.tests.length??0,models=[...select.selectedOptions].filter(option=>option.value).length;count.textContent=models?`${tests*models} provider request(s) expected · ${models} model(s) × ${tests} checks.`:'Select model routes above to calculate requests.'};
+  select.addEventListener('change',updateCount);suite.addEventListener('change',updateCount);updateCount();
+  button.addEventListener('click',async()=>{
+    const selected=[...select.selectedOptions].filter(option=>option.value),benchmark=vaxiBenchmarkSuites[suite.value],results=$('#vaxiBenchmarkResults');
+    if(!vaxiSession()){toast('Sign in and select a workspace before running a benchmark.');return}
+    if(!selected.length){toast('Choose at least one active model route above.');select.focus();return}
+    if(selected.length>3){toast('Compare up to three models per benchmark run.');return}
+    const requestCount=selected.length*benchmark.tests.length;button.disabled=true;button.textContent='Checking workspace budget…';results.textContent=`Preparing ${requestCount} provider request(s).`;
+    try{
+      const budget=await vaxiRequest('/models/usage');
+      if(Number(budget.requestsRemaining)<requestCount)throw new Error(`This suite needs ${requestCount} requests, but the workspace budget has ${budget.requestsRemaining} remaining today.`);
+      const byModel=[];
+      for(const option of selected){
+        const outcomes=[];
+        for(const test of benchmark.tests){
+          button.textContent=`Running ${outcomes.length+1}/${benchmark.tests.length} · ${option.textContent.split(' · ')[0]}`;
+          try{const response=await vaxiRequest('/models/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({modelRegistryId:option.value,messages:[{role:'user',content:test.prompt}],maxTokens:256,temperature:0})});outcomes.push({test,response,passed:test.check(response.output,test.expected)})}
+          catch(error){outcomes.push({test,error:error instanceof Error?error.message:'Provider request failed.',passed:false})}
+        }
+        byModel.push({name:option.textContent,results:outcomes});
+      }
+      const cards=byModel.map(model=>{const success=model.results.filter(result=>result.response),passed=model.results.filter(result=>result.passed).length,totalInput=success.reduce((sum,result)=>sum+Number(result.response.usage?.inputTokens||0),0),totalOutput=success.reduce((sum,result)=>sum+Number(result.response.usage?.outputTokens||0),0),latencies=success.map(result=>Number(result.response.durationMs)).filter(Number.isFinite).sort((a,b)=>a-b),median=latencies.length?latencies[Math.floor(latencies.length/2)]:null;return `<div class="surface" style="margin:10px 0"><div class="panel-heading"><h4>${esc(model.name)}</h4><span class="tag">${passed}/${total} exact checks passed</span></div><p class="small-note">Median latency ${median===null?'—':`${median} ms`} · ${totalInput} input / ${totalOutput} output tokens reported · No price estimate available.</p>${model.results.map(result=>`<details style="padding:8px 0;border-top:1px solid var(--border)"><summary>${result.passed?'✓':'○'} ${esc(result.test.name)} · ${result.response?(result.passed?'PASS':'CHECK FAILED'):'REQUEST FAILED'}</summary><pre class="output-box" style="white-space:pre-wrap">${esc(result.response?.output??result.error??'No provider response')}</pre></details>`).join('')}</div>`}).join('');
+      results.innerHTML=cards;const completed=byModel.flatMap(model=>model.results).filter(result=>result.response).length;requests+=completed;persist(store.requests,requests);refresh();void loadModelBudget();log(`Completed ${completed} reference benchmark request(s)`);toast('Reference benchmark completed. Results use exact, published checks only.');
+    }catch(error){results.textContent=error instanceof Error?error.message:'The benchmark could not be prepared.'}
+    finally{button.disabled=false;button.textContent='Run reference suite'}
+  });
+}
+mountVaxiBenchmarkCatalog();
 
 const academyApi=document.querySelector('[data-vaxi-api-base]')?.dataset.vaxiApiBase||'/api/v1';
 const workspaceRoot=document.querySelector('[data-vaxi-api-base]');
