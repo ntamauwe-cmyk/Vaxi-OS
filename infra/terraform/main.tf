@@ -86,10 +86,14 @@ resource "azurerm_kubernetes_cluster" "vaxi" {
     os_disk_type         = "Managed"
     os_disk_size_gb      = 128
     max_pods             = 50
-    upgrade_settings { max_surge = "33%" }
+    upgrade_settings {
+      max_surge = "33%"
+    }
   }
 
-  identity { type = "SystemAssigned" }
+  identity {
+    type = "SystemAssigned"
+  }
 
   network_profile {
     network_plugin    = "azure"
@@ -98,11 +102,11 @@ resource "azurerm_kubernetes_cluster" "vaxi" {
     outbound_type     = "loadBalancer"
   }
 
-  oidc_issuer_enabled       = true
-  workload_identity_enabled = true
+  oidc_issuer_enabled               = true
+  workload_identity_enabled         = true
   role_based_access_control_enabled = true
 
-  tags = local.tags
+  tags       = local.tags
   depends_on = [azurerm_subnet.aks]
 }
 
