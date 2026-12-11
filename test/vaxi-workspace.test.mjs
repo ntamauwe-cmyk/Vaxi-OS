@@ -15,6 +15,7 @@ const offline = await readFile(new URL('../public/offline.html', import.meta.url
 const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
 const middleware = await readFile(new URL('../middleware.ts', import.meta.url), 'utf8');
 const layout = await readFile(new URL('../app/layout.tsx', import.meta.url), 'utf8');
+const workspaceShell = await readFile(new URL('../app/workspace.tsx', import.meta.url), 'utf8');
 const sqlFoundation = await readFile(new URL('../database/migrations/001_vaxi_platform_core.sql', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../database/migrations/002_vaxi_academy_paths_certificates.sql', import.meta.url), 'utf8');
 const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
@@ -118,6 +119,8 @@ test('Academy exposes live paths, learner progress, projects, certificates, and 
 
 test('workspace is mobile-aware and honors reduced-motion preferences', () => {
   assert.match(styles, /@media\(max-width:650px\)/);
+  assert.match(styles, /\.top-right \.online\{display:none\}/);
+  assert.match(styles, /\.top-right #commandOpen\{font-size:0/);
   assert.match(styles, /prefers-reduced-motion:reduce/);
   assert.match(styles, /--sans:Inter,sans-serif/);
   assert.match(styles, /--display:'SF Pro Display',Inter,sans-serif/);
@@ -130,6 +133,9 @@ test('offline workspace is cached without replaying the nonce-bearing online pag
   assert.match(offline, /VAXI OS — Offline workspace/);
   assert.match(offline, /\/legacy\/app\.js/);
   assert.match(serviceWorker, /\/offline\.html/);
+  assert.match(serviceWorker, /vaxi-os-shell-v3/);
+  assert.match(workspaceShell, /legacy\/app\.js\?v=3/);
+  assert.match(workspaceShell, /legacy\/vaxi\.css\?v=3/);
   assert.doesNotMatch(serviceWorker, /cache\.put\('\//);
 });
 

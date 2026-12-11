@@ -22,8 +22,8 @@ Each numbered stage is a separate deliverable. Later stages retain the decisions
 | 8 | Multi-Agent Design | Research, coding, business, training, evaluation, marketing, sales, customer support agents | Compiled tenant-scoped agent graph CRUD, eight templates, twelve node types, and the drag/drop, reposition, connect, and graph persistence UI are present. Only low/standard-risk Prompt-only execution is enabled through the model gateway; tool adapters, sandbox, durable orchestration, approval service, and other execution paths remain incomplete. |
 | 9 | AI Orchestration Design | Intent → classification → model → agent → tool → execution → evaluation → review → response | Selected-model generation, request/token budget reservation, provider call, usage audit, agent prompt runs, and two-to-four-provider judge consensus endpoints exist. Intent classification, automatic routing/failover, general tool execution, safety-policy orchestration, and end-to-end review remain incomplete. |
 | 10 | Data Flow Design | End-to-end flow across users, model providers, agents, tools, training, knowledge, research, marketplace and analytics | Knowledge upload-to-cited-search, model registry-to-provider-response, prompt-only agent execution, training job configuration, research feed-to-cited draft, marketplace draft-to-review request, and audit-event analytics have source paths. Runtime cross-service verification and full training, transaction, event, and revenue data flows remain outstanding. |
-| 11 | Deployment Design | Docker, Kubernetes, Helm, Terraform, GitHub Actions, Azure AKS, OpenTelemetry; CI/CD, canary, blue/green, autoscaling, disaster recovery | Docker/Compose, Terraform Azure foundation, Helm chart, GitHub Actions workflow, and OpenTelemetry SDK/exporter sources exist. The workflow now builds both container images on pull requests and only pushes/deploys from main. Compose syntax passed; infrastructure was not provisioned. Terraform/Helm/CI execution, live rollout, collector, canary/blue-green, recovery and scaling verification remain outstanding. |
-| 12 | Testing Framework | Enterprise tests for required services, integrations, security, tenants, AI evaluation and release gates | Latest frontend production build and typecheck, NestJS compile, JavaScript syntax check, and Compose configuration check pass. Authored automated suites were not run in this continuation; integration, security, tenant-isolation, provider, database, deployment and release-gate coverage remains unverified. |
+| 11 | Deployment Design | Docker, Kubernetes, Helm, Terraform, GitHub Actions, Azure AKS, OpenTelemetry; CI/CD, canary, blue/green, autoscaling, disaster recovery | Docker/Compose, Terraform Azure foundation, Helm chart, GitHub Actions workflow, and OpenTelemetry SDK/exporter sources exist. GitHub Actions runs 14 and 15 passed frontend/backend builds, Terraform fmt/init/validate, Helm lint, and both container builds. Compose syntax passed; infrastructure was not provisioned. Azure login/deploy, live rollout, collector, canary/blue-green, recovery and scaling verification remain outstanding. |
+| 12 | Testing Framework | Enterprise tests for required services, integrations, security, tenants, AI evaluation and release gates | All 22 workspace tests and all 12 backend tests pass; latest TypeScript check and production build pass. GitHub Actions validates frontend/backend builds, Terraform, Helm and container builds. Integration, security, tenant-isolation, provider, database, deployment and broader release-gate coverage remains unverified. |
 | 13 | Monitoring Framework | OpenTelemetry plus usage, model, agent, learning, safety, revenue, quality and performance measures | OpenTelemetry SDK/exporter configuration and model, agent, training, and evaluation metric instrumentation exist. Tenant analytics now derives active/new memberships, learning progress, provider and agent failure rates, latency, and model-judge quality estimates from source records. Live OTLP, alerting/SLO dashboards, calibrated ground-truth quality, and cost/revenue metering remain unconfigured. |
 | 14 | Governance Framework | Model and data governance, evaluation, safety, source validation, bias and hallucination review, judge consensus, human review, marketplace controls | Multi-provider judge consensus and risk/disagreement flags, citation-linked research drafts, and marketplace review-request gating exist. Human review workflow, bias/source/license controls, model/data lifecycle governance, moderation, and full governance audit remain incomplete. |
 
@@ -48,6 +48,7 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~Compose configuration for PostgreSQL, Redis, Elasticsearch, Qdrant, Azurite, private ClamAV, migration runner, API, and web.~~
 - [x] ~~Terraform sources for Azure resource group/network, AKS, ACR, Key Vault, Blob, and API workload identity.~~
 - [x] ~~Helm chart and GitHub Actions deployment workflow sources.~~
+- [x] ~~GitHub Actions runs 14 and 15 passed Terraform validation, Helm lint, web/API builds, and both container builds.~~
 - [ ] Run Compose services and migrations; Docker daemon is unavailable in this environment.
 - [ ] Validate/apply Terraform and deploy to Azure; configure remaining managed services, environments, network policy, recovery, and scaling.
 
@@ -57,6 +58,7 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~Visual canvas supports drag/drop, node positioning, directed graph connections, and tenant API persistence.~~
 - [x] ~~Research center feed selection, format/model selection, citation-linked draft output, and official manual-source links.~~
 - [x] ~~Build progress preview page with this ordered checklist, strike-through states, and explicit remaining work.~~
+- [x] ~~Academy preview verified at 390px mobile width without horizontal page overflow; mobile navigation and compact search remain in the viewport.~~
 - [ ] Complete UX, responsive, accessibility, and screen-by-screen requirement review.
 
 ### 5. Database Design
@@ -92,11 +94,12 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 
 ### 11. Deployment Design
 - [x] ~~Docker, Compose, Terraform, Helm, CI/CD workflow, and OpenTelemetry instrumentation/exporter source configuration.~~
-- [ ] Run CI workflow and Terraform validation, provision environments, deploy, configure secrets/OTel collector, and verify rollout/rollback, autoscaling, disaster recovery, canary/blue-green.
+- [x] ~~GitHub Actions runs 14 and 15 passed frontend/backend builds, Terraform fmt/init/validate, Helm lint, and both container builds.~~
+- [ ] Configure Azure release settings, provision environments, deploy, configure secrets/OTel collector, and verify rollout/rollback, autoscaling, disaster recovery, canary/blue-green.
 
 ### 12. Testing Framework
-- [x] ~~Next production build, TypeScript typecheck, frontend JavaScript syntax check, NestJS compile, and Compose configuration validation pass.~~
-- [ ] Run the authored test suite and add/execute integration, tenant isolation, security, provider, RAG, agent, training, evaluation, migration, deployment, and release-gate coverage.
+- [x] ~~All 22 workspace tests and 12 backend tests pass; Next production build, TypeScript typecheck, frontend JavaScript syntax check, NestJS compile, and Compose configuration validation pass.~~
+- [ ] Add and execute integration, tenant isolation, security, provider, RAG, agent, training, evaluation, migration, runtime deployment, and broader release-gate coverage.
 
 ### 13. Monitoring Framework
 - [x] ~~OpenTelemetry SDK/exporter setup and model, agent, training, evaluation metric instrumentation source.~~
