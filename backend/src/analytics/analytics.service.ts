@@ -23,6 +23,8 @@ export class AnalyticsService {
              count(*) FILTER (WHERE action = 'evaluation.judges_completed')::int AS "evaluations",
              count(*) FILTER (WHERE action = 'learning.assessment_submitted')::int AS "learningAssessments",
              count(*) FILTER (WHERE action = 'learning.course_enrolled')::int AS "courseEnrollments",
+             count(*) FILTER (WHERE action = 'learning.path_enrolled')::int AS "learningPathEnrollments",
+             count(*) FILTER (WHERE action = 'learning.project_submitted')::int AS "learningProjectSubmissions",
              count(*) FILTER (WHERE action LIKE 'training_job.%')::int AS "trainingEvents",
              count(*) FILTER (WHERE action = 'evaluation.judges_completed'
                AND details->>'reviewRequired' = 'true')::int AS "humanReviewFlags",
