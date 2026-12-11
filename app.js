@@ -71,7 +71,7 @@ const vaxiBenchmarkSuites={
   ]},
   instruction:{label:'Instruction following · 2 checks',tests:[
     {name:'Exact instruction following',prompt:'Output exactly this token and nothing else: VAXI-CHECK-042',expected:'VAXI-CHECK-042',check:(output,expected)=>output.trim()===expected},
-    {name:'Output contract',prompt:'Output exactly three lines, with no numbering, punctuation, or other text: FIRST then SECOND then THIRD.',expected:'FIRST\nSECOND\nTHIRD',check:(output,expected)=>output.trim().replace(/\\r\\n/g,'\\n')===expected},
+    {name:'Output contract',prompt:'Output exactly three lines, with no numbering, punctuation, or other text: FIRST then SECOND then THIRD.',expected:'FIRST\nSECOND\nTHIRD',check:(output,expected)=>output.trim().replace(/\r\n/g,'\n')===expected},
   ]},
   math:{label:'Arithmetic exact match · 1 check',tests:[
     {name:'Arithmetic exact match',prompt:'Calculate 1489 + 2736. Output only the base-10 integer, without punctuation or explanation.',expected:'4225',check:(output,expected)=>output.trim()===expected},
