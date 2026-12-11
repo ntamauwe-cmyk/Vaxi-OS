@@ -1,0 +1,14 @@
+.git
+.next
+node_modules
+backend/node_modules
+backend/dist
+dist
+coverage
+.vercel
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+HANDOVER_FOR_CLAUDE.md
+supabase

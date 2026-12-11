@@ -1,0 +1,87 @@
+name: VAXI OS build and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'production' || 'ci' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm --prefix backend ci --no-audit --no-fund
+      - run: npm --prefix backend run build
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra/terraform fmt -check
+      - run: terraform -chdir=infra/terraform init -backend=false
+      - run: terraform -chdir=infra/terraform validate
+      - run: helm lint helm/vaxi-os --set web.image=example.invalid/vaxi-web:check --set api.image=example.invalid/vaxi-api:check
+      - uses: docker/setup-buildx-action@v3
+      - uses: azure/login@v2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Authenticate to Azure Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: az acr login --name "${{ vars.ACR_NAME }}"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ vars.ACR_LOGIN_SERVER != '' && format('{0}/vaxi-web:{1}', vars.ACR_LOGIN_SERVER, github.sha) || format('vaxi-os/web:{0}', github.sha) }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ vars.ACR_LOGIN_SERVER != '' && format('{0}/vaxi-api:{1}', vars.ACR_LOGIN_SERVER, github.sha) || format('vaxi-os/api:{0}', github.sha) }}
+      - name: Configure AKS access
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          az aks get-credentials --resource-group "${{ vars.AKS_RESOURCE_GROUP }}" --name "${{ vars.AKS_CLUSTER_NAME }}" --overwrite-existing
+          az aks install-cli
+          kubelogin convert-kubeconfig -l azurecli
+      - name: Deploy VAXI OS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          APP_HOST: ${{ vars.VAXI_APP_HOST }}
+          API_HOST: ${{ vars.VAXI_API_HOST }}
+          API_ORIGIN: ${{ vars.VAXI_API_ORIGIN }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          OIDC_CLIENT_ID: ${{ vars.OIDC_CLIENT_ID }}
+          OIDC_AUDIENCE: ${{ vars.OIDC_AUDIENCE }}
+          OIDC_REDIRECT_URI: ${{ vars.OIDC_REDIRECT_URI }}
+          OIDC_CONNECT_ORIGINS: ${{ vars.OIDC_CONNECT_ORIGINS }}
+          ACR: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          helm upgrade --install vaxi-os helm/vaxi-os --namespace vaxi --create-namespace \
+            --set-string web.image="$ACR/vaxi-web:${GITHUB_SHA}" \
+            --set-string api.image="$ACR/vaxi-api:${GITHUB_SHA}" \
+            --set-string web.apiBase="$API_ORIGIN/api/v1" \
+            --set-string web.oidcIssuer="$OIDC_ISSUER" \
+            --set-string web.oidcClientId="$OIDC_CLIENT_ID" \
+            --set-string web.oidcAudience="$OIDC_AUDIENCE" \
+            --set-string web.oidcRedirectUri="$OIDC_REDIRECT_URI" \
+            --set-string web.oidcConnectOrigins="$OIDC_CONNECT_ORIGINS" \
+            --set-string api.webOrigins="https://$APP_HOST" \
+            --set-string ingress.host="$APP_HOST" \
+            --set-string ingress.apiHost="$API_HOST" \
+            --set ingress.enabled=true

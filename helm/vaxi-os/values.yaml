@@ -1,0 +1,41 @@
+nameOverride: ""
+namespace: vaxi
+imagePullSecrets: []
+web:
+  image: ""
+  replicas: 2
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 8, targetCPUUtilizationPercentage: 70 }
+  port: 3000
+  apiBase: "https://api.example.com/api/v1"
+  oidcIssuer: ""
+  oidcClientId: ""
+  oidcAudience: ""
+  oidcResource: ""
+  oidcScope: "openid profile email"
+  oidcRedirectUri: ""
+  oidcConnectOrigins: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+api:
+  image: ""
+  replicas: 2
+  autoscaling: { enabled: true, minReplicas: 2, maxReplicas: 12, targetCPUUtilizationPercentage: 70 }
+  port: 4100
+  grpcPort: 50051
+  webOrigins: "https://app.example.com"
+  secretName: vaxi-api-runtime
+  serviceAccount:
+    create: true
+    name: vaxi-api
+    workloadIdentityClientId: ""
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: "2", memory: 2Gi }
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  host: app.example.com
+  apiHost: api.example.com
+  tlsSecret: vaxi-os-tls

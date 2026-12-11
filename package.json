@@ -1,0 +1,44 @@
+{
+  "name": "vaxi-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync:workspace": "node scripts/sync-workspace.mjs",
+    "dev": "npm run sync:workspace && next dev --hostname 127.0.0.1",
+    "start": "next start --hostname 127.0.0.1",
+    "build": "npm run sync:workspace && next build",
+    "preview": "next start --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run sync:workspace && node --test test/vaxi-workspace.test.mjs",
+    "backend:build": "npm --prefix backend run build",
+    "backend:dev": "npm --prefix backend run start:dev",
+    "backend:test": "npm --prefix backend test"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
+    "@mui/material-nextjs": "^9.6.0",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@reduxjs/toolkit": "^2.16.0",
+    "@supabase/supabase-js": "2.120.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.2",
+    "next": "^15.5.28",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-redux": "^9.3.1",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^5.9.3"
+  }
+}

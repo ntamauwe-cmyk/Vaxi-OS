@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package vaxi.platform.v1;
+
+service PlatformService {
+  rpc Ping (PingRequest) returns (PingResponse);
+}
+
+message PingRequest {
+  string request_id = 1;
+}
+
+message PingResponse {
+  string service = 1;
+  string status = 2;
+  string request_id = 3;
+}

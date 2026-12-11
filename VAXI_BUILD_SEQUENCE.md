@@ -1,0 +1,173 @@
+# VAXI OS — Ordered build sequence and requirements traceability
+
+## Scope and source of truth
+
+VAXI is the company brand and VAXI OS is the platform name. These are naming and visual-identity requirements only. The user's approved master AI platform build directive is the source of truth for all business, product, application, technical, infrastructure, cloud, database, API, security, AI, DevOps, roadmap, and delivery decisions. This document organizes that source directive into its stated order; it does not create an architecture or change a technical decision. The VAXI visual design is applied as a presentation layer.
+
+The current project includes a Next.js 15 / React 19 workspace and a NestJS API foundation with tenant-scoped identity, Academy progress, knowledge ingestion, and vault-backed model generation. Passing local builds is not evidence that cloud services, credentials, database migrations, tenant isolation policies, or provider integrations have been deployed and verified. Do not label a capability complete until it has been implemented and verified against the approved requirements.
+
+## Required sequence
+
+Each numbered stage is a separate deliverable. Later stages retain the decisions and requirements of the approved master directive. Marking a stage as designed does not mean it is implemented or production-ready.
+
+| Order | Required deliverable | Authoritative requirements | Current status |
+|---:|---|---|---|
+| 1 | System Architecture | Microservices, event-driven architecture, domain-driven design, CQRS, event sourcing, clean and hexagonal architecture, repository pattern, dependency injection, service mesh, API gateway, multi-tenancy, cloud-native design | The approved architecture and technology choices remain authoritative. Tenant, training-job, agent, and marketplace lifecycle changes append ordered tenant-scoped PostgreSQL domain events atomically; a cursor-paginated tenant event reader is available. Broader domain capture, CQRS projections, microservice boundaries, service mesh, and runtime conformance remain outstanding. |
+| 2 | Application Architecture | Front end: Next.js 15, React 19, TypeScript, Tailwind CSS, ShadCN UI, Material UI, Framer Motion, Redux Toolkit; responsive, accessible, PWA, dark/light, offline and multilingual | Next.js 15, React 19, TypeScript, Tailwind, Material UI, Redux Toolkit, Framer Motion, responsive styles, reduced-motion handling, installable manifest, and a local-draft offline shell are implemented; full React conversion, complete accessible component coverage, language translations, and production PWA verification remain in progress |
+| 3 | Infrastructure Design | Deployable services, network boundaries, environments, compute, managed dependencies, scaling and recovery, following the approved stack | Compose includes PostgreSQL, Redis, Elasticsearch, Qdrant, Azurite, private ClamAV, migration runner, API, and web; Compose syntax passed. Terraform, Helm and CI workflow source exists. Live startup is unavailable because Docker daemon is absent; Azure resources and production networking/recovery are not provisioned. |
+| 4 | UX/UI Design | Premium, dark-first AI operating-system experience; VAXI naming and visual identity are additive | VAXI Command Center and named domain screens, provider account walkthrough, role templates, model families, and all required agent node types are implemented in the front-end; complete screen and accessibility review remains |
+| 5 | Database Design | PostgreSQL, Redis, Elasticsearch, one of Pinecone/Qdrant/Weaviate/Chroma, Azure Blob Storage | Ordered checksum-tracked migrations 001–004 preserve the original schema and add knowledge ingestion, marketplace assets, and tenant domain events. They remain unapplied; PostgreSQL constraints, RLS behavior, backup, and rollback are unverified. |
+| 6 | API Design | NestJS/Node.js; GraphQL, REST, WebSockets, gRPC; specified domain services | The compiled NestJS gateway includes OIDC/workspaces, Key Vault-backed model generation and registration, malware-scanned knowledge ingestion and cited search, Academy progress, training job configurations, prompt-only agents, model-judge evaluation, analytics, marketplace draft/review submission, and fixed-source research feed/artifact APIs. VAXI Studio now sends positioned graph nodes and directed edges through the agent API. REST, GraphQL, WebSocket/gRPC foundations, validation, CORS, request IDs, and Redis throttling are present. Runtime integrations, training workers, billing, full marketplace, and course authoring remain incomplete. |
+| 7 | Security Design | OAuth2, JWT, MFA, RBAC, SSO, zero trust, encryption at rest/in transit, audit logs, rate limiting, Cloudflare protection, Azure Key Vault | OIDC JWKS JWT verification, verified-identity sync, protected-by-default HTTP/GraphQL guard, tenant membership validation, owner-only workspace bootstrap, browser Authorization Code with PKCE, cryptographic ID-token checks, in-memory access-token handling, workspace selection/creation, explicit CSP connect origins, bounded CORS, strict validation, Redis throttling, transaction-scoped tenant data helper, and role-based RLS policies are implemented in source. Live provider configuration and runtime verification remain outstanding; MFA/SSO policy enforcement, encryption/key management, durable audit service, Cloudflare, and independent security verification are incomplete |
+| 8 | Multi-Agent Design | Research, coding, business, training, evaluation, marketing, sales, customer support agents | Compiled tenant-scoped agent graph CRUD, eight templates, twelve node types, and the drag/drop, reposition, connect, and graph persistence UI are present. Only low/standard-risk Prompt-only execution is enabled through the model gateway; tool adapters, sandbox, durable orchestration, approval service, and other execution paths remain incomplete. |
+| 9 | AI Orchestration Design | Intent → classification → model → agent → tool → execution → evaluation → review → response | Selected-model generation, request/token budget reservation, provider call, usage audit, agent prompt runs, and two-to-four-provider judge consensus endpoints exist. Intent classification, automatic routing/failover, general tool execution, safety-policy orchestration, and end-to-end review remain incomplete. |
+| 10 | Data Flow Design | End-to-end flow across users, model providers, agents, tools, training, knowledge, research, marketplace and analytics | Knowledge upload-to-cited-search, model registry-to-provider-response, prompt-only agent execution, training job configuration, research feed-to-cited draft, marketplace draft-to-review request, and audit-event analytics have source paths. Runtime cross-service verification and full training, transaction, event, and revenue data flows remain outstanding. |
+| 11 | Deployment Design | Docker, Kubernetes, Helm, Terraform, GitHub Actions, Azure AKS, OpenTelemetry; CI/CD, canary, blue/green, autoscaling, disaster recovery | Docker/Compose, Terraform Azure foundation, Helm chart, GitHub Actions workflow, and OpenTelemetry SDK/exporter sources exist. The workflow now builds both container images on pull requests and only pushes/deploys from main. Compose syntax passed; infrastructure was not provisioned. Terraform/Helm/CI execution, live rollout, collector, canary/blue-green, recovery and scaling verification remain outstanding. |
+| 12 | Testing Framework | Enterprise tests for required services, integrations, security, tenants, AI evaluation and release gates | Latest frontend production build and typecheck, NestJS compile, JavaScript syntax check, and Compose configuration check pass. Authored automated suites were not run in this continuation; integration, security, tenant-isolation, provider, database, deployment and release-gate coverage remains unverified. |
+| 13 | Monitoring Framework | OpenTelemetry plus usage, model, agent, learning, safety, revenue, quality and performance measures | OpenTelemetry SDK/exporter configuration and model, agent, training, and evaluation metric instrumentation exist. Tenant analytics now derives active/new memberships, learning progress, provider and agent failure rates, latency, and model-judge quality estimates from source records. Live OTLP, alerting/SLO dashboards, calibrated ground-truth quality, and cost/revenue metering remain unconfigured. |
+| 14 | Governance Framework | Model and data governance, evaluation, safety, source validation, bias and hallucination review, judge consensus, human review, marketplace controls | Multi-provider judge consensus and risk/disagreement flags, citation-linked research drafts, and marketplace review-request gating exist. Human review workflow, bias/source/license controls, model/data lifecycle governance, moderation, and full governance audit remain incomplete. |
+
+## Preview checklist status
+
+This section is mirrored in the VAXI Command Center “Build progress” screen. A strike-through means the specific source-level item exists and the applicable local build/syntax/configuration check passed. It does not claim live infrastructure, provider credentials, external account onboarding, production behavior, or entire stage completion.
+
+### 1. System Architecture — source of truth
+- [x] ~~The approved architecture remains the source of truth; no architecture or technical decision was replaced.~~
+- [x] ~~Tenant, training-job, agent, and marketplace lifecycle changes append ordered, tenant-scoped PostgreSQL domain events in the same transaction; notifications are emitted only after commit, and the authenticated VAXI activity stream reads bounded cursor-paginated workspace history.~~
+- [ ] Complete implementation conformance across all approved principles, including microservice boundaries, service mesh, CQRS read projections, and production multi-tenancy.
+- [ ] Full distributed architecture verification: service mesh, event-driven workflows, CQRS/event sourcing, and production multi-tenancy.
+
+### 2. Application Architecture
+- [x] ~~Next.js 15 / React 19 app shell, TypeScript typecheck, and production web build.~~
+- [x] ~~Responsive VAXI command center shell, left navigation, assistant rail, and command search.~~
+- [x] ~~Dark/light preference, reduced-motion styling, installable manifest, and local draft/offline behavior.~~
+- [ ] Full React conversion of all legacy screens and state; complete accessible component/keyboard/screen-reader audit.
+- [ ] Complete localization, offline sync conflict handling, and production PWA verification.
+
+### 3. Infrastructure Design
+- [x] ~~Compose configuration for PostgreSQL, Redis, Elasticsearch, Qdrant, Azurite, private ClamAV, migration runner, API, and web.~~
+- [x] ~~Terraform sources for Azure resource group/network, AKS, ACR, Key Vault, Blob, and API workload identity.~~
+- [x] ~~Helm chart and GitHub Actions deployment workflow sources.~~
+- [ ] Run Compose services and migrations; Docker daemon is unavailable in this environment.
+- [ ] Validate/apply Terraform and deploy to Azure; configure remaining managed services, environments, network policy, recovery, and scaling.
+
+### 4. UX/UI Design and VAXI Branding
+- [x] ~~VAXI / VAXI OS brand layer, Command Center, named product workspaces, account walkthrough, and dark-first UI.~~
+- [x] ~~Agent role templates and required 12 workflow node types represented in the UI.~~
+- [x] ~~Visual canvas supports drag/drop, node positioning, directed graph connections, and tenant API persistence.~~
+- [x] ~~Research center feed selection, format/model selection, citation-linked draft output, and official manual-source links.~~
+- [x] ~~Build progress preview page with this ordered checklist, strike-through states, and explicit remaining work.~~
+- [ ] Complete UX, responsive, accessibility, and screen-by-screen requirement review.
+
+### 5. Database Design
+- [x] ~~Ordered checksum-tracked migration runner and forward migrations for core schema, knowledge security metadata, VAXI Market drafts, and tenant domain events.~~
+- [x] ~~Tenant RLS policies declared in migration source.~~
+- [ ] Apply migrations on PostgreSQL and verify constraints, tenant isolation, roles, performance, backup, retention, and rollback procedures.
+
+### 6. API Design
+- [x] ~~NestJS API compile, protected OIDC routes, REST/GraphQL/WebSocket/gRPC foundations, tenant event history, validation, request IDs, and throttling source.~~
+- [x] ~~Tenant-scoped model registry/generation through Key Vault-backed routes, knowledge scan/index/search, Academy progress, analytics, marketplace drafts, research feeds, and citation-linked artifact generation implemented in source.~~
+- [ ] Run database-backed API and integration behavior with real dependencies, credentials, providers, and tenant memberships.
+- [ ] Complete remaining training execution, billing, course authoring/certification, and full marketplace transaction/moderation APIs.
+
+### 7. Security Design
+- [x] ~~OIDC/JWKS token verification, browser PKCE, protected routes, tenant roles, validation, CSP/CORS, and request throttling source.~~
+- [x] ~~Knowledge source quarantine, bounded upload, checksum, malware scan, tenant-bound indexing and citation recheck source.~~
+- [ ] Runtime security and cross-tenant tests; enforce MFA/SSO policy, encryption/key lifecycle, durable audit/retention, edge protection, and independent review.
+
+### 8. Multi-Agent Design
+- [x] ~~Tenant-scoped agent draft/activation/run API and eight specialist templates, with prompt-only execution routed through the model gateway.~~
+- [ ] Implement production tool adapters, sandboxing, durable orchestration, approval gates, and all specialist execution paths.
+
+### 9. AI Orchestration Design
+- [x] ~~Selected model routing, budget reservation, provider call, usage accounting, and evaluation endpoint foundations.~~
+- [ ] Complete intent classification, policy routing, automatic model selection/failover, tool execution, safety review, consensus decisioning, and end-to-end orchestration.
+
+### 10. Data Flow Design
+- [x] ~~Knowledge upload-to-cited-retrieval and model registry-to-provider-response source paths.~~
+- [x] ~~Research feeds are fixed-source, bounded, normalized, tenant/user-cached, and generate draft artifacts with source citations.~~
+- [x] ~~Tenant activity analytics now derives membership activity, learning progress, provider/agent reliability, latency, and judge estimates from tenant records; marketplace draft/review-request flow remains.~~
+- [x] ~~Workspace, training-job, agent, and marketplace aggregate changes persist versioned domain events atomically with their PostgreSQL writes.~~
+- [ ] Verify cross-service flows at runtime; implement remaining training, marketplace delivery, education authoring, revenue/billing, and events.
+
+### 11. Deployment Design
+- [x] ~~Docker, Compose, Terraform, Helm, CI/CD workflow, and OpenTelemetry instrumentation/exporter source configuration.~~
+- [ ] Run CI workflow and Terraform validation, provision environments, deploy, configure secrets/OTel collector, and verify rollout/rollback, autoscaling, disaster recovery, canary/blue-green.
+
+### 12. Testing Framework
+- [x] ~~Next production build, TypeScript typecheck, frontend JavaScript syntax check, NestJS compile, and Compose configuration validation pass.~~
+- [ ] Run the authored test suite and add/execute integration, tenant isolation, security, provider, RAG, agent, training, evaluation, migration, deployment, and release-gate coverage.
+
+### 13. Monitoring Framework
+- [x] ~~OpenTelemetry SDK/exporter setup and model, agent, training, evaluation metric instrumentation source.~~
+- [x] ~~Tenant analytics endpoint and dashboard render available audit-event usage and operational aggregates.~~
+- [x] ~~Tenant analytics derives member activity, learning progress, provider/agent failure rates, latency, and explicitly labeled model-judge quality estimates.~~
+- [x] ~~Training start confirms indexed RAG source readiness; unavailable fine-tuning workers leave jobs draft and do not send data.~~
+- [ ] Configure and verify live OTLP collection, alerting, dashboards, cost/revenue metering, SLOs, learning/safety/quality and performance coverage.
+
+### 14. Governance Framework
+- [x] ~~Evaluation endpoint obtains model-judge scores for required dimensions, computes consensus, and flags high disagreement/risk for human review.~~
+- [x] ~~Marketplace assets remain drafts or pending review; publication and transactions stay gated.~~
+- [x] ~~Research artifacts preserve citation links and are labeled as AI-generated drafts for human review.~~
+- [ ] Build human review work queue, source/license approval, bias and policy controls, model/data lifecycle governance, marketplace moderation and audit workflows.
+
+### Capability completion review
+
+- [ ] **AI providers, model registry, benchmarking and routing** — Provider registry and configured generation routes are implemented for OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI and Cohere; Azure OpenAI and Meta-compatible routes require operator configuration. Llama/Phi provider support, provider capability coverage, real benchmark suite, policy-based automatic selection, cost optimization and failover remain open.
+- [ ] **Response review: accuracy, facts, hallucinations, bias, sources, safety** — Evaluation score fields and model-judge endpoint exist. Independent fact verification, calibrated hallucination detection, bias analysis and source/safety validators require real evaluator implementations and evidence.
+- [ ] **GPT, Claude, Gemini and internal judges with consensus** — Configured model routes can be used for multi-provider consensus scoring. Internal judge, evaluator calibration, judge reliability and production policy are outstanding.
+- [ ] **Education levels, courses, certifications, projects, assessments and learning paths** — Published Academy content and tenant-scoped enrollment/progress/assessment exist. Complete level coverage, authoring, certification, projects, quizzes, and full learning-path lifecycle remain.
+- [ ] **Playground: multi-model, benchmarks, prompt/output, cost and latency comparison** — Up to three active models can run against a prompt; an opt-in three-round comparison summarizes successful runs, median measured latency and provider-reported token totals. A reference benchmark catalog and verified provider pricing/cost comparison remain.
+- [ ] **Visual agent builder with all 12 required node types** — All required node types and prompt-only secured agent runs exist. Tool adapters, durable orchestration, sandboxing, approval services and specialist runtime execution remain.
+- [ ] **RAG: PDF, Word, Excel, PowerPoint, CSV, JSON, HTML and APIs** — Tenant-isolated upload, scanning, indexing, semantic search and citation rechecks exist for bounded TXT, Markdown, CSV and JSON. PDF, Word, Excel, PowerPoint, HTML, API ingestion, memory, retention and production retrieval verification remain. The required document parser could not be installed because registry.npmjs.org DNS resolution failed in this environment; no custom unsafe parser was substituted.
+- [ ] **Marketplace assets for sale: agents, prompts, courses, templates, workflows, datasets and automations** — Tenant-owned asset drafts and review submission exist. Moderation, rights review, catalog distribution, payments, transactions and revenue share are not implemented.
+- [ ] **Monitor all required research sources and produce summaries, tutorials, courses, reports and insights** — Four fixed feeds and official manual-source links for the other listed organizations exist; citation-linked summary/tutorial/report generation is wired. Feed reliability/terms review, courses, insight workflows and continuous monitoring remain.
+- [ ] **Analytics: revenue, users, engagement, learning, AI usage, model quality and agents** — Tenant analytics derives member growth/activity, learning progress, provider and agent reliability, latency, and judge-estimated quality. Revenue and cost need billing/metering; judge scores are not calibrated ground truth.
+- [ ] **Monetization: subscriptions, enterprise licensing, marketplace revenue and AI API access** — None of the billing, subscription, licensing, transaction, revenue-recognition or customer API monetization workflows have been completed.
+
+---
+## Core objective and user groups
+
+The platform must let users learn, build, deploy, compare, train, fine-tune, and collaborate with AI; create agents, businesses, and workflows; access current AI research; monitor performance and evaluate outputs; automate work; and monetize AI assets. It serves beginners, students, professionals, developers, researchers, businesses, and enterprises.
+
+## Platform capabilities that must be covered
+
+1. **AI providers:** GPT, Claude, Gemini, DeepSeek, Llama, Mistral, Grok, Phi, Cohere, and Command R; model registry, benchmarking, policy-based routing, automatic model selection, cost optimization, and approved failover.
+2. **Response review:** accuracy validation, fact checking, hallucination-risk detection, bias detection, source validation, safety validation, and AI judge. Required score fields are confidence, accuracy, safety score, hallucination risk, and reasoning score. Scores must be produced by real configured evaluators; never invent sample scores as results.
+3. **Judges:** GPT judge, Claude judge, Gemini judge, and internal judge; implement consensus scoring.
+4. **Education:** beginner, intermediate, advanced, expert, and enterprise levels; courses, certifications, projects, assessments, quizzes, tutorials, and learning paths.
+5. **AI Playground:** multi-model comparison, benchmark tests, prompt tests, output comparison, cost comparison, and latency comparison.
+6. **Agent builder:** visual drag-and-drop nodes for Prompt, Search, Memory, Database, API, Logic, Email, Decision, Tool, Workflow, Human Approval, and Action.
+7. **RAG:** PDF, Word, Excel, PowerPoint, CSV, JSON, HTML, and APIs; knowledge bases, vector and semantic search, long-term memory, and source citations.
+8. **Marketplace:** agents, prompt packs, courses, templates, workflows, datasets, and automations for sale.
+9. **Research center:** monitor OpenAI, Anthropic, Google DeepMind, Microsoft AI, Meta AI, NVIDIA, Hugging Face, and arXiv; summarize research and create tutorials, courses, reports, and insights.
+10. **Analytics:** revenue, user growth, engagement, learning progress, AI usage, model performance, hallucination rate, and agent performance.
+11. **Monetization:** subscriptions, enterprise licensing, marketplace revenue, and AI API access.
+
+### Platform capability completion checklist
+
+These requirements remain open until the complete scope above is implemented and verified. The implementation notes preserve the current state and dependencies.
+
+- [ ] AI providers, model registry, benchmarking, automatic routing, cost optimization, and failover. Provider registry and configured generation routes cover OpenAI, Anthropic, Gemini, DeepSeek, Mistral, xAI, and Cohere; Azure OpenAI and Meta-compatible routes require operator configuration. Llama/Phi support, capability coverage, real benchmarks, automatic selection, cost optimization, and failover remain open.
+- [ ] Response review for accuracy, fact verification, hallucination risk, bias, sources, and safety. Evaluation score fields and model-judge endpoint exist; independent fact verification, calibrated hallucination detection, bias analysis, and source/safety validators remain.
+- [ ] GPT, Claude, Gemini, and internal judges with consensus. Configured routes support multi-provider consensus; internal judging, calibration, reliability, and production policy remain.
+- [ ] Education levels, courses, certifications, projects, assessments, quizzes, tutorials, and learning paths. Published Academy content and tenant-scoped enrollment/progress/assessment exist; full level coverage, authoring, certification, projects, quizzes, and path lifecycle remain.
+- [ ] AI Playground with model comparison, benchmarks, prompt/output, cost, and latency comparison. Up to three active models can run against a prompt and output/latency are surfaced; benchmark catalog, cost calculation, and full comparison reporting remain.
+- [ ] Visual agent builder and all twelve required node types. Required node types and secured prompt-only runs exist; tool adapters, durable orchestration, sandboxing, approval services, and specialist runtime execution remain.
+- [ ] RAG ingestion for PDF, Word, Excel, PowerPoint, CSV, JSON, HTML, and APIs, plus memory and citations. Tenant-isolated upload, scan, index, semantic search, and citation rechecks support bounded TXT, Markdown, CSV, and JSON. Other formats, API ingestion, memory, retention, and production retrieval verification remain. The document parser dependency could not be installed because registry DNS resolution failed; no custom parser was substituted.
+- [ ] Marketplace listing and sale for agents, prompt packs, courses, templates, workflows, datasets, and automations. Tenant-owned drafts and review submission exist; moderation, rights review, distribution, payments, transactions, and revenue share remain.
+- [ ] Research monitoring for all named sources, with summaries, tutorials, courses, reports, and insights. Four fixed feeds and official manual-source links exist; cited summary/tutorial/report generation is wired. Feed reliability and terms review, courses, insight workflows, and continuous monitoring remain.
+- [ ] Analytics for revenue, users, engagement, learning, AI usage, quality, and agents. Tenant analytics derives member growth/activity, learning progress, provider/agent reliability, latency, and judge-estimated quality. Revenue/cost need billing and metering; judge scores are not calibrated ground truth.
+- [ ] Monetization through subscriptions, enterprise licensing, marketplace revenue, and AI API access. Billing, subscription, licensing, transaction, revenue-recognition, and customer API monetization workflows remain open.
+
+## UI branding layer
+
+The company name is **VAXI**; the platform is **VAXI OS**. Product and screen terminology follows the user's naming addendum: VAXI Command Center, VAXI Command Bar, VAXI Studio, VAXI Academy, VAXI Labs, VAXI Market, VAXI Enterprise Console, and VAXI Cloud. This UI layer changes no technology or architecture choice.
+
+## Work status rule
+
+Track every requirement as `Not started`, `In design`, `In implementation`, `Verified`, or `Blocked`. `Verified` requires observable evidence against the requirement. Front-end labels, mock records, static build success, and architecture prose alone do not count as production implementation. Do not infer credentials, provider approvals, cloud access, contracts, or account identity from names. The requested “Micro One” is treated as micro1, and the official Talent account page and opportunities page are linked in the Accounts workspace. “Meridian” is treated as Meridian Microfinance Bank Limited in Lagos; its listed website currently reports that it is under construction. The app instructs users to verify current licensing and contact routes and ask the institution directly for account-specific requirements before applying.
+
+
+
+

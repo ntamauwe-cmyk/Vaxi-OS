@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { buildContentSecurityPolicy, buildOfflineContentSecurityPolicy } from '../lib/security/csp.mjs';
+import ts from 'typescript';
+
+const body = await readFile(new URL('../public/legacy/body.html', import.meta.url), 'utf8');
+const styles = await readFile(new URL('../public/legacy/vaxi.css', import.meta.url), 'utf8');
+const behavior = await readFile(new URL('../public/legacy/app.js', import.meta.url), 'utf8');
+const frontendBehavior = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+const offline = await readFile(new URL('../public/offline.html', import.meta.url), 'utf8');
+const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+const middleware = await readFile(new URL('../middleware.ts', import.meta.url), 'utf8');
+const layout = await readFile(new URL('../app/layout.tsx', import.meta.url), 'utf8');
+const sqlFoundation = await readFile(new URL('../database/migrations/001_vaxi_platform_core.sql', import.meta.url), 'utf8');
+const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
+const backendPackage = JSON.parse(await readFile(new URL('../backend/package.json', import.meta.url), 'utf8'));
+const backendAppModule = await readFile(new URL('../backend/src/app.module.ts', import.meta.url), 'utf8');
+const backendMain = await readFile(new URL('../backend/src/main.ts', import.meta.url), 'utf8');
+const grpcProto = await readFile(new URL('../backend/src/proto/vaxi.proto', import.meta.url), 'utf8');
+const migrationRunner = await readFile(new URL('../backend/scripts/migrate.mjs', import.meta.url), 'utf8');
+const authGuard = await readFile(new URL('../backend/src/auth/oidc-auth.guard.ts', import.meta.url), 'utf8');
+const tokenVerifier = await readFile(new URL('../backend/src/auth/oidc-token-verifier.service.ts', import.meta.url), 'utf8');
+const identityService = await readFile(new URL('../backend/src/auth/identity.service.ts', import.meta.url), 'utf8');
+const identityController = await readFile(new URL('../backend/src/auth/identity.controller.ts', import.meta.url), 'utf8');
+const tenantsService = await readFile(new URL('../backend/src/tenants/tenants.service.ts', import.meta.url), 'utf8');
+const tenantController = await readFile(new URL('../backend/src/tenants/tenants.controller.ts', import.meta.url), 'utf8');
+const trainingJobsService = await readFile(new URL('../backend/src/training/training-jobs.service.ts', import.meta.url), 'utf8');
+const trainingJobsController = await readFile(new URL('../backend/src/training/training-jobs.controller.ts', import.meta.url), 'utf8');
+const agentsService = await readFile(new URL('../backend/src/agents/agents.service.ts', import.meta.url), 'utf8');
+const agentsController = await readFile(new URL('../backend/src/agents/agents.controller.ts', import.meta.url), 'utf8');
+const knowledgeBaseService = await readFile(new URL('../backend/src/knowledge/knowledge-bases.service.ts', import.meta.url), 'utf8');
+const knowledgeBaseController = await readFile(new URL('../backend/src/knowledge/knowledge-bases.controller.ts', import.meta.url), 'utf8');
+const knowledgeSourceDto = await readFile(new URL('../backend/src/knowledge/upload-knowledge-source.dto.ts', import.meta.url), 'utf8');
+const redisRateLimiter = await readFile(new URL('../backend/src/redis-throttler.storage.ts', import.meta.url), 'utf8');
+const coursesService = await readFile(new URL('../backend/src/courses/courses.service.ts', import.meta.url), 'utf8');
+const coursesController = await readFile(new URL('../backend/src/courses/courses.controller.ts', import.meta.url), 'utf8');
+const coursesModule = await readFile(new URL('../backend/src/courses/courses.module.ts', import.meta.url), 'utf8');
+const submitLessonDto = await readFile(new URL('../backend/src/courses/submit-lesson.dto.ts', import.meta.url), 'utf8');
+
+test('workspace keeps the VAXI platform identity and command shell', () => {
+  assert.match(body, /VAXI OS/);
+  assert.match(body, /VAXI Command Center/);
+  assert.match(body, /id="commandOverlay"/);
+  assert.match(body, /id="floatingPrompt"/);
+});
+
+test('primary VAXI product domains remain reachable from workspace navigation', () => {
+  for (const view of ['overview', 'playground', 'agents', 'training', 'knowledge', 'models', 'evaluation', 'research', 'education', 'workflows', 'marketplace', 'analytics', 'governance', 'cloud', 'accounts']) {
+    assert.match(body, new RegExp(`data-view="${view}"|id="view-${view}"`), `${view} workspace is present`);
+  }
+});
+
+test('agent builder provides every required workflow node and specialist starter', () => {
+  for (const node of ['Prompt', 'Search', 'Memory', 'Database', 'API', 'Logic', 'Email', 'Decision', 'Tool', 'Workflow', 'Human Approval', 'Action']) {
+    assert.ok(body.includes(`data-node="${node}"`), `${node} node is available`);
+  }
+  for (const role of ['research', 'coding', 'business', 'training', 'evaluation', 'marketing', 'sales', 'support']) {
+    assert.ok(body.includes(`data-agent-template="${role}"`), `${role} agent starter is available`);
+  }
+});
+
+test('model registry names each requested model family and supports multi-model selection', () => {
+  for (const family of ['GPT', 'Claude', 'Gemini', 'DeepSeek', 'Llama', 'Mistral', 'Grok', 'Phi', 'Cohere', 'Command R']) {
+    assert.ok(body.includes(family), `${family} model family is listed`);
+  }
+  assert.match(body, /id="modelRoute" multiple/);
+});
+
+test('AI execution is not presented as live while no model provider is connected', () => {
+  assert.match(body, /NOT CONNECTED/);
+  assert.match(behavior, /Live AI generation is not enabled|Live AI generation is not available/);
+  assert.match(behavior, /Provider secrets must be added by an administrator to a server-side secrets vault/);
+});
+
+test('account onboarding retains both named providers and sensitive-data boundaries', () => {
+  assert.match(body, /micro1 · AI training work/);
+  assert.match(body, /https:\/\/www\.micro1\.ai\/experts\/opportunities/);
+  assert.match(body, /https:\/\/talent\.micro1\.ai\/login/);
+  assert.match(body, /Meridian Microfinance Bank/);
+  assert.match(body, /ONLINE SIGNUP UNAVAILABLE/);
+  assert.match(body, /https:\/\/www\.cbn\.gov\.ng\/supervision\/fi\.html/);
+  assert.match(body, /BVN, NIN, passwords, one-time codes/);
+});
+
+test('workspace is mobile-aware and honors reduced-motion preferences', () => {
+  assert.match(styles, /@media\(max-width:650px\)/);
+  assert.match(styles, /prefers-reduced-motion:reduce/);
+  assert.match(styles, /--sans:Inter,sans-serif/);
+  assert.match(styles, /--display:'SF Pro Display',Inter,sans-serif/);
+  assert.match(offline, /family=Inter/);
+  assert.match(offline, /family=IBM\+Plex\+Mono/);
+  assert.doesNotMatch(styles, /Manrope|DM Sans/);
+});
+
+test('offline workspace is cached without replaying the nonce-bearing online page', () => {
+  assert.match(offline, /VAXI OS — Offline workspace/);
+  assert.match(offline, /\/legacy\/app\.js/);
+  assert.match(serviceWorker, /\/offline\.html/);
+  assert.doesNotMatch(serviceWorker, /cache\.put\('\//);
+});
+
+test('production pages receive a request nonce shared with Next and Material UI', () => {
+  assert.match(middleware, /crypto\.getRandomValues/);
+  assert.match(middleware, /Content-Security-Policy/);
+  assert.match(middleware, /x-nonce/);
+  assert.match(layout, /headers\(\)/);
+  assert.match(layout, /nonce/);
+});
+
+test('content security policies scope scripts to fresh nonces and keep offline HTML static-safe', () => {
+  const production = buildContentSecurityPolicy('test-nonce');
+  assert.match(production, /script-src 'self' 'nonce-test-nonce' 'strict-dynamic'/);
+  assert.doesNotMatch(production, /script-src[^;]*unsafe-inline/);
+  assert.match(production, /style-src-elem[^;]*nonce-test-nonce/);
+  assert.match(production, /frame-ancestors 'none'/);
+  assert.match(buildContentSecurityPolicy('dev-nonce', true), /'unsafe-eval'/);
+  assert.match(buildOfflineContentSecurityPolicy(), /script-src 'self'/);
+  const oidcPolicy = buildContentSecurityPolicy('oidc-nonce', false, ['https://identity.example.com/.well-known/openid-configuration', 'http://localhost:4100/api/v1']);
+  assert.match(oidcPolicy, /connect-src[^;]*https:\/\/identity\.example\.com/);
+  assert.doesNotMatch(oidcPolicy, /connect-src[^;]*http:\/\/localhost:4100/);
+});
+
+test('browser sign-in uses OIDC authorization code with PKCE and memory-only API tokens', () => {
+  assert.match(frontendBehavior, /code_challenge_method:'S256'/);
+  assert.match(frontendBehavior, /crypto\.subtle\.verify/);
+  assert.match(frontendBehavior, /claims\.nonce!==nonce/);
+  assert.match(frontendBehavior, /window\.VAXI_AUTH=\{getSession/);
+  assert.match(frontendBehavior, /X-Tenant-ID/);
+  assert.match(frontendBehavior, /sessionStorage\.setItem\('vaxi\.oidc\.transaction'/);
+  assert.doesNotMatch(frontendBehavior, /localStorage\.setItem\([^\n]*accessToken/);
+});
+
+test('VAXI database foundation includes tenant-scoped core records and fail-closed row policies', () => {
+  for (const table of ['app_users', 'tenants', 'tenant_memberships', 'provider_connections', 'model_registry', 'training_jobs', 'knowledge_bases', 'knowledge_sources', 'audit_events', 'agents', 'agent_nodes', 'agent_edges']) {
+    assert.match(sqlFoundation, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`), `${table} table exists`);
+  }
+  assert.equal((sqlFoundation.match(/ENABLE ROW LEVEL SECURITY/g) || []).length, 17);
+  assert.match(sqlFoundation, /current_setting\('app\.tenant_id', true\)/);
+  assert.match(sqlFoundation, /current_setting\('app\.user_id', true\)/);
+  assert.match(sqlFoundation, /CREATE POLICY model_registry_tenant_member/);
+});
+
+test('Academy migration seeds six course paths and tenant-scoped enrollment and graded progress records', () => {
+  for (const table of ['courses', 'course_lessons', 'learning_enrollments', 'lesson_attempts', 'lesson_progress']) {
+    assert.match(sqlFoundation, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`));
+  }
+  for (const slug of ['ai-foundations', 'prompt-engineering', 'build-your-first-agent', 'rag-knowledge-systems', 'model-evaluation', 'ai-for-enterprise']) {
+    assert.ok(sqlFoundation.includes(`'${slug}'`), `${slug} course seed exists`);
+  }
+  assert.match(sqlFoundation, /CREATE POLICY published_courses_read/);
+  assert.match(sqlFoundation, /CREATE POLICY lesson_attempts_self_insert/);
+  assert.match(sqlFoundation, /CREATE POLICY lesson_progress_self_update/);
+});
+
+test('local infrastructure definition includes the approved persistence and retrieval services', () => {
+  for (const service of ['postgres', 'redis', 'elasticsearch', 'qdrant', 'azurite', 'api-gateway']) {
+    assert.match(compose, new RegExp(`^  ${service}:`, 'm'), `${service} service is defined`);
+  }
+});
+
+test('backend scaffold exposes the specified REST, GraphQL, WebSocket, and gRPC transports', () => {
+  for (const dependency of ['@nestjs/graphql', '@nestjs/apollo', '@apollo/server', '@as-integrations/express5', '@nestjs/platform-ws', '@grpc/grpc-js', '@grpc/proto-loader']) {
+    assert.ok(backendPackage.dependencies[dependency], `${dependency} is configured`);
+  }
+  assert.match(backendAppModule, /GraphQLModule\.forRoot/);
+  assert.match(backendMain, /setGlobalPrefix\('api\/v1'\)/);
+  assert.match(backendMain, /useWebSocketAdapter/);
+  assert.match(backendMain, /Transport\.GRPC/);
+  assert.match(grpcProto, /service PlatformService/);
+});
+
+test('API authentication validates issuer, audience, signature keys, token age, and defaults to protected routes', () => {
+  assert.ok(backendPackage.dependencies.jose);
+  assert.match(tokenVerifier, /createRemoteJWKSet/);
+  assert.match(tokenVerifier, /issuer: this\.issuer/);
+  assert.match(tokenVerifier, /audience: this\.audience/);
+  assert.match(tokenVerifier, /algorithms: \['RS256', 'ES256'\]/);
+  assert.match(tokenVerifier, /maxTokenAge: '15 minutes'/);
+  assert.match(authGuard, /Bearer\\s/);
+  assert.match(authGuard, /isPublic\) return true/);
+  assert.match(authGuard, /resolvePrincipal\(external, requestedTenantId\)/);
+  assert.match(identityService, /ON CONFLICT \(external_issuer, external_subject\)/);
+  assert.match(identityService, /tenant_memberships/);
+  assert.match(identityController, /@Get\('me'\)/);
+  assert.match(tenantController, /@Post\(\)/);
+  assert.match(tenantController, /@Get\(\)/);
+  assert.match(tenantsService, /tenant\.created/);
+  assert.match(tenantsService, /VALUES \(\$1, \$2, 'owner', 'active'\)/);
+  assert.match(trainingJobsController, /@Controller\('training\/jobs'\)/);
+  assert.match(trainingJobsService, /indexed dataset from this workspace/);
+  assert.match(trainingJobsService, /active model from this workspace/);
+  assert.match(trainingJobsService, /training_job\.created/);
+  assert.match(agentsController, /@Controller\('agents'\)/);
+  assert.match(agentsService, /agent\.created/);
+  assert.match(agentsService, /executionEnabled: false/);
+  assert.match(agentsService, /Every workflow connection must reference nodes in this agent/);
+  assert.match(knowledgeBaseController, /@Controller\('knowledge-bases'\)/);
+  assert.match(knowledgeBaseController, /:knowledgeBaseId\/sources/);
+  assert.match(knowledgeBaseService, /knowledge_base\.created/);
+  assert.match(knowledgeBaseService, /knowledge_sources/);
+  assert.match(knowledgeBaseService, /uploadData\(bytes/);
+  assert.match(knowledgeBaseService, /pending_scan/);
+  assert.match(knowledgeBaseService, /sourceSizeLimit = 64 \* 1024/);
+  assert.match(knowledgeBaseService, /createHash\('sha256'\)/);
+  assert.match(knowledgeSourceDto, /text\/markdown/);
+  assert.match(coursesController, /@Controller\('courses'\)/);
+  assert.match(coursesController, /@Public\(\)/);
+  assert.match(coursesModule, /CoursesService/);
+  assert.match(coursesService, /assessmentForLearners/);
+  assert.match(coursesService, /Pass the previous lesson assessment first/);
+  assert.match(coursesService, /lesson_attempts/);
+  assert.match(coursesService, /learning_enrollments/);
+  assert.match(coursesService, /learning\.assessment_submitted/);
+  assert.match(coursesService, /answerIndex/);
+  assert.match(submitLessonDto, /ArrayMaxSize/);
+});
+
+test('backend TypeScript sources parse with decorator-enabled compiler settings', async () => {
+  async function collect(directory) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    const nested = await Promise.all(entries.map((entry) => {
+      const path = new URL(`../backend/src/${directory === 'backend/src' ? '' : `${directory.slice('backend/src/'.length)}/`}${entry.name}`, import.meta.url);
+      return entry.isDirectory() ? collect(`${directory}/${entry.name}`) : Promise.resolve(path.pathname.endsWith('.ts') ? [path] : []);
+    }));
+    return nested.flat();
+  }
+
+  const sourcePaths = await collect('backend/src');
+  assert.ok(sourcePaths.length >= 10);
+  for (const path of sourcePaths) {
+    const source = await readFile(path, 'utf8');
+    const result = ts.transpileModule(source, {
+      reportDiagnostics: true,
+      compilerOptions: {
+        experimentalDecorators: true,
+        emitDecoratorMetadata: true,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+      },
+    });
+    assert.deepEqual(result.diagnostics || [], [], `TypeScript syntax must parse: ${path.pathname}`);
+  }
+});
+
+test('database startup migration is serialized, transactional, and checksum-tracked', () => {
+  assert.match(migrationRunner, /pg_advisory_lock/);
+  assert.match(migrationRunner, /BEGIN/);
+  assert.match(migrationRunner, /COMMIT/);
+  assert.match(migrationRunner, /checksum_sha256/);
+  assert.match(compose, /service_completed_successfully/);
+});
+
+test('Redis throttling keeps the request window and block duration as separate atomic keys', () => {
+  assert.match(redisRateLimiter, /redis\.call\('INCR'/);
+  assert.match(redisRateLimiter, /redis\.call\('PSETEX'/);
+  assert.match(redisRateLimiter, /timeToBlockExpire/);
+  assert.match(redisRateLimiter, /Math\.ceil\(Number\(blockTtlValue\) \/ 1_000\)/);
+});

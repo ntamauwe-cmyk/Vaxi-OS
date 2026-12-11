@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --vaxi-background: #050816;
+  --vaxi-secondary: #0b1020;
+  --vaxi-surface: #121826;
+  --vaxi-border: #232d42;
+  --vaxi-accent: #7c3aed;
+  --vaxi-blue: #3b82f6;
+  --vaxi-success: #10b981;
+  --vaxi-warning: #f59e0b;
+  --vaxi-danger: #ef4444;
+  --vaxi-text: #fff;
+  --vaxi-secondary-text: #b8c2d1;
+  background: var(--vaxi-background);
+  color: var(--vaxi-text);
+  font-family: Inter, 'SF Pro Display', sans-serif;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--vaxi-background);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+.legacy-workspace {
+  min-height: 100vh;
+}
+
+.skip-to-workspace {
+  position: fixed;
+  left: 12px;
+  top: 8px;
+  z-index: 999;
+  transform: translateY(-150%);
+  padding: 10px 14px;
+  color: #fff;
+  background: #5725bc;
+  border-radius: 4px;
+}
+
+.skip-to-workspace:focus {
+  transform: translateY(0);
+}

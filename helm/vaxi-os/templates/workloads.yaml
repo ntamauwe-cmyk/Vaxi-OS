@@ -1,0 +1,142 @@
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if .Values.api.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.api.serviceAccount.name }}
+  namespace: {{ .Values.namespace }}
+  annotations:
+    azure.workload.identity/client-id: {{ .Values.api.serviceAccount.workloadIdentityClientId | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-web
+  namespace: {{ .Values.namespace }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $name }}-web }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}-web
+        app.kubernetes.io/part-of: vaxi-os
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: web
+          image: {{ required "web.image must be set" .Values.web.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports: [{ name: http, containerPort: {{ .Values.web.port }} }]
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: VAXI_API_BASE, value: {{ .Values.web.apiBase | quote }} }
+            - { name: OIDC_ISSUER, value: {{ .Values.web.oidcIssuer | quote }} }
+            - { name: OIDC_CLIENT_ID, value: {{ .Values.web.oidcClientId | quote }} }
+            - { name: OIDC_AUDIENCE, value: {{ .Values.web.oidcAudience | quote }} }
+            - { name: OIDC_RESOURCE, value: {{ .Values.web.oidcResource | quote }} }
+            - { name: OIDC_SCOPE, value: {{ .Values.web.oidcScope | quote }} }
+            - { name: OIDC_REDIRECT_URI, value: {{ .Values.web.oidcRedirectUri | quote }} }
+            - { name: OIDC_CONNECT_ORIGINS, value: {{ .Values.web.oidcConnectOrigins | quote }} }
+          readinessProbe: { httpGet: { path: /, port: http }, initialDelaySeconds: 5, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /, port: http }, initialDelaySeconds: 15, periodSeconds: 20 }
+          resources: {{ toYaml .Values.web.resources | nindent 12 }}
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: next-cache, mountPath: /app/.next/cache }]
+      volumes: [{ name: next-cache, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-web
+  namespace: {{ .Values.namespace }}
+spec:
+  selector: { app.kubernetes.io/name: {{ $name }}-web }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-api
+  namespace: {{ .Values.namespace }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $name }}-api }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}-api
+        app.kubernetes.io/part-of: vaxi-os
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: {{ .Values.api.serviceAccount.name }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: api
+          image: {{ required "api.image must be set" .Values.api.image | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: {{ .Values.api.port }} }
+            - { name: grpc, containerPort: {{ .Values.api.grpcPort }} }
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: PORT, value: {{ .Values.api.port | quote }} }
+            - { name: WEB_ORIGINS, value: {{ .Values.api.webOrigins | quote }} }
+          envFrom:
+            - secretRef: { name: {{ .Values.api.secretName }}, optional: false }
+          readinessProbe: { httpGet: { path: /api/v1/health/ready, port: http }, initialDelaySeconds: 10, periodSeconds: 15 }
+          livenessProbe: { httpGet: { path: /api/v1/health/live, port: http }, initialDelaySeconds: 15, periodSeconds: 20 }
+          resources: {{ toYaml .Values.api.resources | nindent 12 }}
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-api
+  namespace: {{ .Values.namespace }}
+spec:
+  selector: { app.kubernetes.io/name: {{ $name }}-api }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+    - { name: grpc, port: {{ .Values.api.grpcPort }}, targetPort: grpc }
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-web
+  namespace: {{ .Values.namespace }}
+  annotations: {{ toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{ hosts: [{{ .Values.ingress.host | quote }}], secretName: {{ .Values.ingress.tlsSecret }} }]
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: {{ $name }}-web, port: { number: 80 } } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}-api
+  namespace: {{ .Values.namespace }}
+  annotations: {{ toYaml .Values.ingress.annotations | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls: [{ hosts: [{{ .Values.ingress.apiHost | quote }}], secretName: {{ .Values.ingress.tlsSecret }} }]
+  rules:
+    - host: {{ .Values.ingress.apiHost }}
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: {{ $name }}-api, port: { number: 80 } } } }
+{{- end }}
