@@ -18,6 +18,7 @@ const layout = await readFile(new URL('../app/layout.tsx', import.meta.url), 'ut
 const workspaceShell = await readFile(new URL('../app/workspace.tsx', import.meta.url), 'utf8');
 const sqlFoundation = await readFile(new URL('../database/migrations/001_vaxi_platform_core.sql', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../database/migrations/002_vaxi_academy_paths_certificates.sql', import.meta.url), 'utf8');
+const academyLevelPaths = await readFile(new URL('../database/migrations/005_vaxi_academy_level_paths.sql', import.meta.url), 'utf8');
 const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
 const backendPackage = JSON.parse(await readFile(new URL('../backend/package.json', import.meta.url), 'utf8'));
 const backendAppModule = await readFile(new URL('../backend/src/app.module.ts', import.meta.url), 'utf8');
@@ -62,6 +63,12 @@ test('Academy routes use VAXI branding and a valid application icon', () => {
   assert.match(academyCoursePage, /VAXI Academy course — VAXI OS/);
   assert.match(academyCoursePage, /VAXI OS · VAXI ACADEMY/);
   assert.match(appIcon, /<svg/);
+});
+
+test('Academy course routes open the requested course and preserve the route URL', () => {
+  assert.match(frontendBehavior, /openAcademyCourse\(decodeURIComponent\(match\[1\]\)\)/);
+  assert.match(frontendBehavior, /location\.pathname!==route/);
+  assert.match(academyCoursePage, /VAXI Academy course — VAXI OS/);
 });
 
 test('primary VAXI product domains remain reachable from workspace navigation', () => {
@@ -115,6 +122,7 @@ test('Academy exposes live paths, learner progress, projects, certificates, and 
   assert.match(migration, /course_project_submissions_reviewer_update/);
   assert.match(body, /academyCatalog/);
   assert.match(body, /academyCertificates/);
+  assert.match(coursesService, /submission_markdown AS "submissionMarkdown"/);
 });
 
 test('workspace is mobile-aware and honors reduced-motion preferences', () => {
@@ -180,13 +188,19 @@ test('VAXI database foundation includes tenant-scoped core records and fail-clos
   assert.match(sqlFoundation, /CREATE POLICY model_registry_tenant_member/);
 });
 
-test('Academy migration seeds six course paths and tenant-scoped enrollment and graded progress records', () => {
+test('Academy migration seeds six courses across every level with tenant-scoped learning records', () => {
   for (const table of ['courses', 'course_lessons', 'learning_enrollments', 'lesson_attempts', 'lesson_progress']) {
     assert.match(sqlFoundation, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`));
   }
   for (const slug of ['ai-foundations', 'prompt-engineering', 'build-your-first-agent', 'rag-knowledge-systems', 'model-evaluation', 'ai-for-enterprise']) {
     assert.ok(sqlFoundation.includes(`'${slug}'`), `${slug} course seed exists`);
   }
+  for (const level of ['beginner', 'intermediate', 'advanced', 'expert', 'enterprise']) {
+    assert.ok(sqlFoundation.includes(`'${level}'`), `${level} course level exists`);
+  }
+  assert.match(academyLevelPaths, /advanced-ai-systems-track/);
+  assert.match(academyLevelPaths, /expert-retrieval-track/);
+  assert.match(academyLevelPaths, /ON CONFLICT \(path_id, course_id\) DO UPDATE/);
   assert.match(sqlFoundation, /CREATE POLICY published_courses_read/);
   assert.match(sqlFoundation, /CREATE POLICY lesson_attempts_self_insert/);
   assert.match(sqlFoundation, /CREATE POLICY lesson_progress_self_update/);

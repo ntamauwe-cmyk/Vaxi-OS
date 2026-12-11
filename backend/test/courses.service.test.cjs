@@ -18,6 +18,35 @@ test('Academy learning roles can enroll and submit assessments', () => {
   }
 });
 
+test('only researchers and workspace administrators can review Academy projects', async () => {
+  const service = new CoursesService(null, null);
+  const reviewer = { userId: 'reviewer-1', tenantId: 'tenant-1', tenantRole: 'researcher' };
+  const viewer = { userId: 'viewer-1', tenantId: 'tenant-1', tenantRole: 'viewer' };
+  assert.doesNotThrow(() => service.assertProjectReviewer(reviewer));
+  assert.throws(() => service.assertProjectReviewer(viewer), ForbiddenException);
+  await assert.rejects(service.projectSubmissions(viewer), ForbiddenException);
+});
+
+test('learner course progress returns their saved project draft and reviewer feedback', async () => {
+  const statements = [];
+  const rows = [
+    [{ id: 'course-1', slug: 'ai-foundations', title: 'AI Foundations' }],
+    [{ id: 'lesson-1', title: 'Lesson 1', assessment: [] }],
+    [{ status: 'enrolled', progressPercent: 25 }],
+    [{ lessonId: 'lesson-1', submissionMarkdown: 'My saved project draft', status: 'returned', reviewerFeedback: 'Add evidence.' }],
+  ];
+  const database = { withTenant: async (_principal, tenantId, operation) => {
+    assert.equal(tenantId, 'tenant-1');
+    let queryIndex = 0;
+    return operation({ query: async (sql) => { statements.push(sql); return { rows: rows[queryIndex++] }; } });
+  } };
+  const service = new CoursesService(database, null);
+  const course = await service.get({ userId: 'learner-1', tenantId: 'tenant-1', tenantRole: 'learner' }, 'ai-foundations');
+  assert.match(statements[3], /submission_markdown AS "submissionMarkdown"/);
+  assert.equal(course.lessons[0].projectSubmission.submissionMarkdown, 'My saved project draft');
+  assert.equal(course.lessons[0].projectSubmission.reviewerFeedback, 'Add evidence.');
+});
+
 test('certificate verification rejects malformed codes before querying storage', async () => {
   const service = new CoursesService(null, null);
   await assert.rejects(service.verifyCertificate('unknown'), NotFoundException);

@@ -6,9 +6,28 @@ import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { POSTGRES_POOL } from '../tokens';
 import type { SubmitLessonDto } from './submit-lesson.dto';
 import type { SubmitProjectDto } from './submit-project.dto';
+import type { ReviewProjectDto } from './review-project.dto';
 
 type AssessmentQuestion = { id: string; question: string; options: string[]; answerIndex: number; explanation: string };
 const assessmentForLearners = (assessment: AssessmentQuestion[]) => assessment.map(({ id, question, options }) => ({ id, question, options }));
+
+type AdaptiveCourse = { slug: string; title: string; status?: string; progressPercent?: number | string };
+type AdaptivePath = { courses: AdaptiveCourse[] };
+export function recommendNextLearningStep(paths: AdaptivePath[], latestUnpassed?: {
+  courseSlug: string; courseTitle: string; lessonTitle: string; score: number;
+} | null) {
+  const courses = paths.flatMap((path) => path.courses ?? []);
+  const active = courses.find((course) => course.status === 'enrolled' && Number(course.progressPercent) < 100);
+  const next = courses.find((course) => course.status !== 'completed');
+  if (latestUnpassed) return {
+    courseSlug: latestUnpassed.courseSlug,
+    courseTitle: latestUnpassed.courseTitle,
+    reason: `Review “${latestUnpassed.lessonTitle}” and retry its knowledge check after scoring ${latestUnpassed.score}%.`,
+  };
+  if (active) return { courseSlug: active.slug, courseTitle: active.title, reason: 'Continue your active course and complete its next lesson.' };
+  if (next) return { courseSlug: next.slug, courseTitle: next.title, reason: 'This is the next unfinished course in your selected learning tracks.' };
+  return null;
+}
 
 @Injectable()
 export class CoursesService {
@@ -79,24 +98,21 @@ export class CoursesService {
         [tenantId, principal.userId],
       );
       const failures = await client.query(
-        `SELECT course.slug AS "courseSlug", course.title AS "courseTitle", lesson.title AS "lessonTitle", attempt.score
-         FROM lesson_attempts attempt
+        `WITH latest_attempts AS (
+           SELECT DISTINCT ON (attempt.course_id, attempt.lesson_id)
+                  attempt.course_id, attempt.lesson_id, attempt.score, attempt.passed, attempt.attempted_at
+           FROM lesson_attempts attempt
+           WHERE attempt.tenant_id = $1 AND attempt.user_id = $2
+           ORDER BY attempt.course_id, attempt.lesson_id, attempt.attempted_at DESC, attempt.id DESC
+         )
+         SELECT course.slug AS "courseSlug", course.title AS "courseTitle", lesson.title AS "lessonTitle", attempt.score
+         FROM latest_attempts attempt
          JOIN courses course ON course.id = attempt.course_id
          JOIN course_lessons lesson ON lesson.id = attempt.lesson_id AND lesson.course_id = attempt.course_id
-         WHERE attempt.tenant_id = $1 AND attempt.user_id = $2 AND attempt.passed = false
+         WHERE attempt.passed = false
          ORDER BY attempt.attempted_at DESC LIMIT 1`, [tenantId, principal.userId],
       );
-      const courses = result.rows.flatMap((path) => path.courses);
-      const active = courses.find((course) => course.status === 'enrolled' && Number(course.progressPercent) < 100);
-      const next = courses.find((course) => course.status !== 'completed');
-      const adaptiveRecommendation = failures.rows[0]
-        ? { courseSlug: failures.rows[0].courseSlug, courseTitle: failures.rows[0].courseTitle,
-            reason: `Review “${failures.rows[0].lessonTitle}” and retry its knowledge check after scoring ${failures.rows[0].score}%.` }
-        : active
-          ? { courseSlug: active.slug, courseTitle: active.title, reason: 'Continue your active course and complete its next lesson.' }
-          : next
-            ? { courseSlug: next.slug, courseTitle: next.title, reason: 'This is the next unfinished course in your selected learning tracks.' }
-            : null;
+      const adaptiveRecommendation = recommendNextLearningStep(result.rows, failures.rows[0]);
       return { paths: result.rows, certificates: certificates.rows, adaptiveRecommendation };
     });
   }
@@ -112,6 +128,46 @@ export class CoursesService {
         [tenantId, principal.userId],
       );
       return result.rows;
+    });
+  }
+
+  async projectSubmissions(principal: VaxiPrincipal) {
+    const tenantId = this.requireTenant(principal);
+    this.assertProjectReviewer(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const result = await client.query(
+        `SELECT submission.id, submission.status, submission.submission_markdown AS "submissionMarkdown",
+                submission.submitted_at AS "submittedAt", submission.reviewer_feedback AS "reviewerFeedback",
+                course.title AS "courseTitle", course.slug AS "courseSlug", lesson.title AS "lessonTitle"
+         FROM course_project_submissions submission
+         JOIN courses course ON course.id = submission.course_id
+         JOIN course_lessons lesson ON lesson.id = submission.lesson_id AND lesson.course_id = submission.course_id
+         WHERE submission.tenant_id = $1
+         ORDER BY CASE submission.status WHEN 'submitted' THEN 0 WHEN 'returned' THEN 1 ELSE 2 END,
+                  submission.submitted_at DESC LIMIT 200`, [tenantId],
+      );
+      return result.rows;
+    });
+  }
+
+  reviewProject(principal: VaxiPrincipal, submissionId: string, input: ReviewProjectDto) {
+    this.assertProjectReviewer(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const result = await client.query(
+        `UPDATE course_project_submissions SET status = $3, reviewer_feedback = $4,
+                reviewer_id = $5, reviewed_at = now()
+         WHERE tenant_id = $1 AND id = $2
+         RETURNING id, status, reviewer_feedback AS "reviewerFeedback", reviewed_at AS "reviewedAt"`,
+        [tenantId, submissionId, input.status, input.reviewerFeedback.trim(), principal.userId],
+      );
+      if (!result.rows[0]) throw new NotFoundException('Project submission not found in this workspace.');
+      await client.query(
+        `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
+         VALUES ($1, $2, 'learning.project_reviewed', 'course_project', $3, 'success', $4::jsonb)`,
+        [tenantId, principal.userId, submissionId, JSON.stringify({ status: input.status })],
+      );
+      return result.rows[0];
     });
   }
 
@@ -168,7 +224,8 @@ export class CoursesService {
         [tenantId, principal.userId, course.rows[0].id],
       );
       const projects = await client.query(
-        `SELECT lesson_id AS "lessonId", status, submitted_at AS "submittedAt", reviewer_feedback AS "reviewerFeedback"
+        `SELECT lesson_id AS "lessonId", submission_markdown AS "submissionMarkdown", status,
+                submitted_at AS "submittedAt", reviewer_feedback AS "reviewerFeedback"
          FROM course_project_submissions WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3`,
         [tenantId, principal.userId, course.rows[0].id],
       );
@@ -375,6 +432,12 @@ export class CoursesService {
   private assertLearner(principal: VaxiPrincipal) {
     if (!['owner', 'admin', 'developer', 'researcher', 'learner'].includes(principal.tenantRole ?? '')) {
       throw new ForbiddenException('A learner, researcher, developer, or workspace administrator role is required.');
+    }
+  }
+
+  private assertProjectReviewer(principal: VaxiPrincipal) {
+    if (!['owner', 'admin', 'researcher'].includes(principal.tenantRole ?? '')) {
+      throw new ForbiddenException('Workspace owner, admin, or researcher role is required to review projects.');
     }
   }
 
