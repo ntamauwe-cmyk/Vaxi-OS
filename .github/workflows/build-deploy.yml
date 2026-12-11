@@ -27,7 +27,7 @@ jobs:
       - run: npm --prefix backend ci --no-audit --no-fund
       - run: npm --prefix backend run build
       - uses: hashicorp/setup-terraform@v3
-      - run: terraform -chdir=infra/terraform fmt -check
+      - run: terraform -chdir=infra/terraform fmt -check -diff
       - run: terraform -chdir=infra/terraform init -backend=false
       - run: terraform -chdir=infra/terraform validate
       - run: helm lint helm/vaxi-os --set web.image=example.invalid/vaxi-web:check --set api.image=example.invalid/vaxi-api:check
