@@ -5,6 +5,7 @@ import { Providers } from './Providers';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://vaxi-os.com'),
   title: 'VAXI OS — The Operating System for Intelligence',
   description: 'Build. Learn. Automate. Scale. VAXI OS unifies AI models, agents, learning, research, automation, knowledge, and enterprise operations.',
   applicationName: 'VAXI OS',

@@ -16,6 +16,8 @@ This document contains only approved naming, branding, terminology, and user exp
 - Marketplace: **VAXI Market**.
 - Admin console: **VAXI Enterprise Console**; enterprise suite: **VAXI Enterprise**.
 - Infrastructure layer: **VAXI Cloud**.
+- Official website: **https://vaxi-os.com**.
+- Support contact: **support@vaxi-os.com**.
 
 ## Official copy
 
