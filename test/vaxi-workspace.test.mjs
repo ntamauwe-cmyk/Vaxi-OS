@@ -87,9 +87,14 @@ test('Academy exposes live paths, learner progress, projects, certificates, and 
   assert.match(behavior, /courses\/learning-paths/);
   assert.match(behavior, /courses\/overview/);
   assert.match(behavior, /lessons\/\$\{encodeURIComponent\(lesson\.id\)\}\/projects/);
+  assert.match(behavior, /courses\/project-submissions/);
+  assert.match(behavior, /method:'PATCH'/);
   assert.match(behavior, /models\/generate/);
+  assert.match(behavior, /academyLoadVersion/);
+  assert.doesNotMatch(behavior, /item\.learnerEmail/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS learning_certificates/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS course_project_submissions/);
+  assert.match(migration, /course_project_submissions_reviewer_update/);
   assert.match(body, /academyCatalog/);
   assert.match(body, /academyCertificates/);
 });
