@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Workspace } from '../workspace';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { title: 'VAXI Academy — VAXI OS' };
 
 export default async function AcademyPage() {
   let markup = await readFile(join(process.cwd(), 'public', 'legacy', 'body.html'), 'utf8');
@@ -10,7 +11,8 @@ export default async function AcademyPage() {
     .replace('class="view" id="view-education"', 'class="view active" id="view-education"')
     .replace('class="active" data-view="overview"', 'data-view="overview"')
     .replace('data-view="education"', 'class="active" data-view="education"')
-    .replace('id="breadcrumb">VAXI Command Center', 'id="breadcrumb">VAXI Academy');
+    .replace('id="breadcrumb">Command Center', 'id="breadcrumb">VAXI Academy')
+    .replace('VAXI OS · COMMAND CENTER', 'VAXI OS · VAXI ACADEMY');
   return <Workspace markup={markup} apiBase={process.env.VAXI_API_BASE ?? '/api/v1'}
     oidcIssuer={process.env.OIDC_ISSUER ?? ''} oidcClientId={process.env.OIDC_CLIENT_ID ?? ''}
     oidcAudience={process.env.OIDC_AUDIENCE ?? ''} oidcResource={process.env.OIDC_RESOURCE ?? ''}

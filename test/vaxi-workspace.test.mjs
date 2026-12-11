@@ -8,6 +8,9 @@ const body = await readFile(new URL('../public/legacy/body.html', import.meta.ur
 const styles = await readFile(new URL('../public/legacy/vaxi.css', import.meta.url), 'utf8');
 const behavior = await readFile(new URL('../public/legacy/app.js', import.meta.url), 'utf8');
 const frontendBehavior = await readFile(new URL('../app.js', import.meta.url), 'utf8');
+const academyPage = await readFile(new URL('../app/academy/page.tsx', import.meta.url), 'utf8');
+const academyCoursePage = await readFile(new URL('../app/academy/[slug]/page.tsx', import.meta.url), 'utf8');
+const appIcon = await readFile(new URL('../app/icon.svg', import.meta.url), 'utf8');
 const offline = await readFile(new URL('../public/offline.html', import.meta.url), 'utf8');
 const serviceWorker = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
 const middleware = await readFile(new URL('../middleware.ts', import.meta.url), 'utf8');
@@ -44,6 +47,20 @@ test('workspace keeps the VAXI platform identity and command shell', () => {
   assert.match(body, /VAXI Command Center/);
   assert.match(body, /id="commandOverlay"/);
   assert.match(body, /id="floatingPrompt"/);
+});
+
+test('workspace startup initializes account controls without a selector crash', () => {
+  assert.match(frontendBehavior, /\$\$\('\[data-account\]'\)\.forEach\(el=>el\.checked=/);
+  assert.match(frontendBehavior, /\$\$\('\[data-account\]'\)\.forEach\(el=>el\.addEventListener\('change'/);
+  assert.doesNotMatch(frontendBehavior, /(?<!\$)\$\('\[data-account\]'\)\.forEach/);
+});
+
+test('Academy routes use VAXI branding and a valid application icon', () => {
+  assert.match(academyPage, /VAXI Academy — VAXI OS/);
+  assert.match(academyPage, /VAXI OS · VAXI ACADEMY/);
+  assert.match(academyCoursePage, /VAXI Academy course — VAXI OS/);
+  assert.match(academyCoursePage, /VAXI OS · VAXI ACADEMY/);
+  assert.match(appIcon, /<svg/);
 });
 
 test('primary VAXI product domains remain reachable from workspace navigation', () => {
