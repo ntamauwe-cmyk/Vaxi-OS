@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS knowledge_sources (
   status text NOT NULL DEFAULT 'pending_scan' CHECK (status IN ('pending_scan','scanning','indexed','rejected','failed')),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, blob_key),
+  UNIQUE (tenant_id, id),
   FOREIGN KEY (tenant_id, knowledge_base_id) REFERENCES knowledge_bases(tenant_id, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS knowledge_sources_kb_idx ON knowledge_sources(tenant_id, knowledge_base_id, status);
