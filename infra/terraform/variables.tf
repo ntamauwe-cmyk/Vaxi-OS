@@ -22,6 +22,16 @@ variable "environment" {
   }
 }
 
+variable "istio_revision" {
+  type        = string
+  default     = "asm-1-30"
+  description = "AKS Istio add-on revision; override with a revision supported in the selected region and AKS version."
+  validation {
+    condition     = can(regex("^asm-[0-9]+-[0-9]+$", var.istio_revision))
+    error_message = "istio_revision must use the AKS add-on format asm-MAJOR-MINOR."
+  }
+}
+
 variable "kubernetes_namespace" {
   type        = string
   default     = "vaxi"

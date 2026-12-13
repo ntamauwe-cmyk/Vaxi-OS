@@ -104,7 +104,7 @@ resource "azurerm_kubernetes_cluster" "vaxi" {
 
   service_mesh_profile {
     mode      = "Istio"
-    revisions = []
+    revisions = [var.istio_revision]
   }
 
   oidc_issuer_enabled               = true
