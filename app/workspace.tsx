@@ -60,8 +60,8 @@ export function Workspace({
         transition={reduceMotion ? { duration: 0 } : { duration: 0.24, ease: 'easeOut' }}
         dangerouslySetInnerHTML={{ __html: markup }}
       />
-      <Script src="/legacy/app.js?v=3" strategy="afterInteractive" type="module" onReady={() => { dispatch(addActivity('VAXI workspace interface loaded')); }} />
-      <link rel="stylesheet" href="/legacy/vaxi.css?v=3" />
+      <Script src="/legacy/app.js?v=4" strategy="afterInteractive" type="module" onReady={() => { dispatch(addActivity('VAXI workspace interface loaded')); }} />
+      <link rel="stylesheet" href="/legacy/vaxi.css?v=4" />
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />

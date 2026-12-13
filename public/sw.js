@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaxi-os-shell-v3';
+const CACHE_NAME = 'vaxi-os-shell-v4';
 const SHELL = ['/offline.html', '/manifest.webmanifest', '/vaxi-icon.svg', '/legacy/vaxi.css', '/legacy/app.js'];
 
 self.addEventListener('install', (event) => {
