@@ -1,0 +1,73 @@
+{
+  "source": "VAXI Academy versioned PostgreSQL seed migrations",
+  "readOnly": true,
+  "courses": [
+    {
+      "slug": "ai-foundations",
+      "title": "AI Foundations",
+      "summary": "Understand core AI concepts, generative models, and safe everyday practice.",
+      "level": "beginner",
+      "estimatedMinutes": 55,
+      "lessonCount": 3,
+      "objectives": ["Explain core AI terms", "Describe how generative models produce outputs", "Use a simple safety and verification checklist"],
+      "lessonTitles": ["What AI can and cannot do", "Generative models", "Safe use and verification"]
+    },
+    {
+      "slug": "prompt-engineering",
+      "title": "Prompt Engineering",
+      "summary": "Design, test, and improve instructions for reliable model responses.",
+      "level": "intermediate",
+      "estimatedMinutes": 70,
+      "lessonCount": 3,
+      "objectives": ["Structure a prompt around a clear task", "Add context and constraints", "Evaluate prompt changes with repeatable tests"],
+      "lessonTitles": ["Define the task", "Context, constraints, and examples", "Test and improve prompts"]
+    },
+    {
+      "slug": "build-your-first-agent",
+      "title": "Build Your First Agent",
+      "summary": "Plan a bounded agent workflow with tools, state, and human approval.",
+      "level": "advanced",
+      "estimatedMinutes": 90,
+      "lessonCount": 3,
+      "objectives": ["Define an agent boundary", "Connect a tool to a task", "Add human approval to consequential actions"],
+      "lessonTitles": ["Define an agent boundary", "Tools, state, and workflow", "Human approval and release"]
+    },
+    {
+      "slug": "rag-knowledge-systems",
+      "title": "RAG and Knowledge Systems",
+      "summary": "Create a grounded retrieval workflow with source-aware answers.",
+      "level": "expert",
+      "estimatedMinutes": 100,
+      "lessonCount": 3,
+      "objectives": ["Prepare source material for retrieval", "Explain retrieval and grounding", "Evaluate citations and retrieval quality"],
+      "lessonTitles": ["Prepare source material", "Retrieval and grounded answers", "Evaluate RAG quality"]
+    },
+    {
+      "slug": "model-evaluation",
+      "title": "Model Evaluation",
+      "summary": "Build evidence-based quality, safety, and regression evaluations.",
+      "level": "advanced",
+      "estimatedMinutes": 85,
+      "lessonCount": 3,
+      "objectives": ["Write measurable evaluation criteria", "Build representative test cases", "Interpret quality and safety results"],
+      "lessonTitles": ["Write measurable criteria", "Build representative test sets", "Judges, consensus, and safety"]
+    },
+    {
+      "slug": "ai-for-enterprise",
+      "title": "AI for Enterprise",
+      "summary": "Plan secure, governed AI adoption across teams and business processes.",
+      "level": "enterprise",
+      "estimatedMinutes": 110,
+      "lessonCount": 3,
+      "objectives": ["Map data and decision risks", "Design human oversight and controls", "Plan staged deployment and monitoring"],
+      "lessonTitles": ["Map risks and data boundaries", "Identity, access, and oversight", "Deploy, monitor, and govern"]
+    }
+  ],
+  "paths": [
+    {"slug":"ai-foundations-track","title":"AI Foundations Track","summary":"Build core AI literacy, prompt skills, and safe evaluation habits.","level":"beginner","skillTags":["AI literacy","prompting","responsible use"],"courses":["ai-foundations","prompt-engineering"]},
+    {"slug":"ai-builder-track","title":"AI Builder Track","summary":"Progress from prompt design into agents, retrieval, and evaluation.","level":"intermediate","skillTags":["prompt engineering","agents","RAG","evaluation"],"courses":["prompt-engineering","build-your-first-agent","rag-knowledge-systems","model-evaluation"]},
+    {"slug":"enterprise-ai-track","title":"Enterprise AI Track","summary":"Apply AI systems with governance, security, and operational controls.","level":"enterprise","skillTags":["governance","security","deployment","measurement"],"courses":["ai-foundations","model-evaluation","ai-for-enterprise"]},
+    {"slug":"advanced-ai-systems-track","title":"Advanced AI Systems Track","summary":"Design bounded agents and measure their behavior with repeatable evaluation.","level":"advanced","skillTags":["agents","workflow design","evaluation"],"courses":["build-your-first-agent","model-evaluation"]},
+    {"slug":"expert-retrieval-track","title":"Expert Retrieval Track","summary":"Build and assess source-grounded retrieval systems with permission-aware evidence.","level":"expert","skillTags":["RAG","retrieval","source validation"],"courses":["rag-knowledge-systems","model-evaluation"]}
+  ]
+}

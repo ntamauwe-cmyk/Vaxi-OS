@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { VaxiPrincipal } from '../auth/identity.service';
@@ -7,6 +7,8 @@ import { POSTGRES_POOL } from '../tokens';
 import type { SubmitLessonDto } from './submit-lesson.dto';
 import type { SubmitProjectDto } from './submit-project.dto';
 import type { ReviewProjectDto } from './review-project.dto';
+import type { AuthorCourseDto, UpdateAuthorCourseDto } from './author-course.dto';
+import type { AuthorLearningPathDto, UpdateAuthorLearningPathDto } from './author-learning-path.dto';
 
 type AssessmentQuestion = { id: string; question: string; options: string[]; answerIndex: number; explanation: string };
 const assessmentForLearners = (assessment: AssessmentQuestion[]) => assessment.map(({ id, question, options }) => ({ id, question, options }));
@@ -64,6 +66,255 @@ export class CoursesService {
          WHEN 'advanced' THEN 3 WHEN 'expert' THEN 4 ELSE 5 END, path.title`,
     );
     return result.rows;
+  }
+
+  workspaceCatalog(principal: VaxiPrincipal) {
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const courses = await client.query(
+        `SELECT course.id, course.slug, course.title, course.summary, course.level,
+                course.estimated_minutes AS "estimatedMinutes", course.objectives,
+                count(lesson.id)::int AS "lessonCount"
+         FROM courses course LEFT JOIN course_lessons lesson ON lesson.course_id = course.id
+         WHERE course.status = 'published'
+         GROUP BY course.id ORDER BY CASE course.level
+           WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2 WHEN 'advanced' THEN 3
+           WHEN 'expert' THEN 4 ELSE 5 END, course.title`,
+      );
+      const paths = await client.query(
+        `SELECT path.id, path.slug, path.title, path.summary, path.level, path.skill_tags AS "skillTags",
+                COALESCE(jsonb_agg(jsonb_build_object(
+                  'slug', course.slug, 'title', course.title, 'level', course.level,
+                  'estimatedMinutes', course.estimated_minutes, 'position', item.position
+                ) ORDER BY item.position) FILTER (WHERE course.id IS NOT NULL), '[]'::jsonb) AS courses
+         FROM learning_paths path
+         LEFT JOIN learning_path_courses item ON item.path_id = path.id
+         LEFT JOIN courses course ON course.id = item.course_id AND course.status = 'published'
+         WHERE path.status = 'published'
+         GROUP BY path.id ORDER BY CASE path.level WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2
+           WHEN 'advanced' THEN 3 WHEN 'expert' THEN 4 ELSE 5 END, path.title`,
+      );
+      return { courses: courses.rows, paths: paths.rows };
+    });
+  }
+
+  async authoringCatalog(principal: VaxiPrincipal) {
+    this.assertCourseAuthor(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const courses = await client.query(
+        `SELECT course.id, course.slug, course.title, course.summary, course.level,
+                course.estimated_minutes AS "estimatedMinutes", course.objectives, course.status,
+                course.version, course.updated_at AS "updatedAt",
+                COALESCE(jsonb_agg(jsonb_build_object(
+                  'id', lesson.id, 'position', lesson.position, 'title', lesson.title,
+                  'contentMarkdown', lesson.content_markdown, 'projectPrompt', lesson.project_prompt,
+                  'assessment', lesson.assessment
+                ) ORDER BY lesson.position) FILTER (WHERE lesson.id IS NOT NULL), '[]'::jsonb) AS lessons
+         FROM courses course LEFT JOIN course_lessons lesson ON lesson.course_id = course.id
+         WHERE course.tenant_id = $1 GROUP BY course.id ORDER BY course.updated_at DESC`, [tenantId],
+      );
+      const paths = await client.query(
+        `SELECT path.id, path.slug, path.title, path.summary, path.level,
+                path.skill_tags AS "skillTags", path.status, path.updated_at AS "updatedAt",
+                COALESCE(jsonb_agg(jsonb_build_object(
+                  'slug', course.slug, 'title', course.title, 'position', item.position,
+                  'required', item.required
+                ) ORDER BY item.position) FILTER (WHERE course.id IS NOT NULL), '[]'::jsonb) AS courses
+         FROM learning_paths path
+         LEFT JOIN learning_path_courses item ON item.path_id = path.id
+         LEFT JOIN courses course ON course.id = item.course_id
+         WHERE path.tenant_id = $1 GROUP BY path.id ORDER BY path.updated_at DESC`, [tenantId],
+      );
+      return { courses: courses.rows, paths: paths.rows };
+    });
+  }
+
+  createAuthoredCourse(principal: VaxiPrincipal, input: AuthorCourseDto) {
+    this.assertCourseAuthor(principal);
+    const tenantId = this.requireTenant(principal);
+    const status = input.status ?? 'draft';
+    this.assertAuthoredLessons(input.lessons, status === 'published');
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const duplicate = await client.query('SELECT 1 FROM courses WHERE slug = $1', [input.slug]);
+      if (duplicate.rows[0]) throw new ConflictException('A course with this slug already exists. Choose a unique course URL.');
+      const inserted = await client.query(
+        `INSERT INTO courses (tenant_id, slug, title, summary, level, estimated_minutes, objectives, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
+         RETURNING id, slug, title, status, version`,
+        [tenantId, input.slug, input.title.trim(), input.summary.trim(), input.level,
+          input.estimatedMinutes, JSON.stringify(input.objectives.map((item) => item.trim()).filter(Boolean)), status],
+      );
+      const course = inserted.rows[0];
+      await this.replaceCourseLessons(client, course.id, input.lessons);
+      await this.auditAcademyChange(client, principal, tenantId, 'academy.course_created', 'course', course.id, { slug: course.slug, status });
+      return { ...course, lessons: input.lessons.length };
+    });
+  }
+
+  updateAuthoredCourse(principal: VaxiPrincipal, slug: string, input: UpdateAuthorCourseDto) {
+    this.assertCourseAuthor(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const current = await client.query('SELECT id, status FROM courses WHERE tenant_id = $1 AND slug = $2 FOR UPDATE', [tenantId, slug]);
+      if (!current.rows[0]) throw new NotFoundException('Workspace course not found.');
+      if (input.lessons && current.rows[0].status !== 'draft') {
+        throw new ConflictException('Lesson content is locked after publication. Create a new course with a new URL to preserve learner progress.');
+      }
+      const requestedStatus = input.status ?? current.rows[0].status;
+      if (input.lessons) this.assertAuthoredLessons(input.lessons, requestedStatus === 'published');
+      if ((input.status === 'published') && !input.lessons) {
+        const lesson = await client.query('SELECT 1 FROM course_lessons WHERE course_id = $1 LIMIT 1', [current.rows[0].id]);
+        if (!lesson.rows[0]) throw new BadRequestException('A course needs at least one lesson before it can be published.');
+        const unassessed = await client.query('SELECT 1 FROM course_lessons WHERE course_id = $1 AND jsonb_array_length(assessment) = 0 LIMIT 1', [current.rows[0].id]);
+        if (unassessed.rows[0]) throw new BadRequestException('Add an assessment to every lesson before publishing the course.');
+      }
+      if (input.status && input.status !== 'published' && current.rows[0].status === 'published') {
+        if (!['owner', 'admin'].includes(principal.tenantRole ?? '')) {
+          throw new ForbiddenException('Only a workspace owner or admin can archive a published course.');
+        }
+        const enrolled = await client.query(
+          `SELECT 1 FROM learning_enrollments WHERE tenant_id = $1 AND course_id = $2 AND status = 'enrolled' LIMIT 1`,
+          [tenantId, current.rows[0].id],
+        );
+        if (enrolled.rows[0]) throw new ConflictException('This course still has active learners and cannot be archived.');
+      }
+      const updated = await client.query(
+        `UPDATE courses SET title = COALESCE($3, title), summary = COALESCE($4, summary),
+             level = COALESCE($5, level), estimated_minutes = COALESCE($6, estimated_minutes),
+             objectives = COALESCE($7::jsonb, objectives), status = COALESCE($8, status),
+             version = version + 1, updated_at = now()
+         WHERE tenant_id = $1 AND id = $2
+         RETURNING id, slug, title, status, version`,
+        [tenantId, current.rows[0].id, input.title?.trim() ?? null, input.summary?.trim() ?? null,
+          input.level ?? null, input.estimatedMinutes ?? null,
+          input.objectives ? JSON.stringify(input.objectives.map((item) => item.trim()).filter(Boolean)) : null,
+          input.status ?? null],
+      );
+      if (input.lessons) await this.replaceCourseLessons(client, current.rows[0].id, input.lessons);
+      await this.auditAcademyChange(client, principal, tenantId, 'academy.course_updated', 'course', current.rows[0].id, { slug, status: updated.rows[0].status });
+      return updated.rows[0];
+    });
+  }
+
+  createAuthoredPath(principal: VaxiPrincipal, input: AuthorLearningPathDto) {
+    this.assertCourseAuthor(principal);
+    const tenantId = this.requireTenant(principal);
+    const status = input.status ?? 'draft';
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const duplicate = await client.query('SELECT 1 FROM learning_paths WHERE slug = $1', [input.slug]);
+      if (duplicate.rows[0]) throw new ConflictException('A learning path with this slug already exists. Choose a unique path URL.');
+      const courseIds = await this.resolvePathCourses(client, tenantId, input.courseSlugs, status === 'published');
+      const inserted = await client.query(
+        `INSERT INTO learning_paths (tenant_id, slug, title, summary, level, skill_tags, status)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7) RETURNING id, slug, title, status`,
+        [tenantId, input.slug, input.title.trim(), input.summary.trim(), input.level,
+          JSON.stringify(input.skillTags.map((tag) => tag.trim()).filter(Boolean)), status],
+      );
+      await this.replacePathCourses(client, inserted.rows[0].id, courseIds);
+      await this.auditAcademyChange(client, principal, tenantId, 'academy.path_created', 'learning_path', inserted.rows[0].id, { slug: input.slug, status });
+      return { ...inserted.rows[0], courses: courseIds.length };
+    });
+  }
+
+  updateAuthoredPath(principal: VaxiPrincipal, slug: string, input: UpdateAuthorLearningPathDto) {
+    this.assertCourseAuthor(principal);
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, async (client) => {
+      const current = await client.query('SELECT id, status FROM learning_paths WHERE tenant_id = $1 AND slug = $2 FOR UPDATE', [tenantId, slug]);
+      if (!current.rows[0]) throw new NotFoundException('Workspace learning path not found.');
+      const requestedStatus = input.status ?? current.rows[0].status;
+      if (input.courseSlugs && current.rows[0].status !== 'draft') throw new ConflictException('Learning path membership is locked after publication. Create a new draft path to change its curriculum.');
+      if (input.status && input.status !== 'published' && current.rows[0].status === 'published') {
+        if (!['owner', 'admin'].includes(principal.tenantRole ?? '')) {
+          throw new ForbiddenException('Only a workspace owner or admin can archive a published learning path.');
+        }
+        const activeLearner = await client.query(
+          `SELECT 1 FROM learning_path_courses item
+           JOIN learning_enrollments enrollment ON enrollment.course_id = item.course_id
+           WHERE item.path_id = $1 AND enrollment.tenant_id = $2 AND enrollment.status = 'enrolled' LIMIT 1`,
+          [current.rows[0].id, tenantId],
+        );
+        if (activeLearner.rows[0]) throw new ConflictException('This path still contains actively enrolled learners and cannot be archived.');
+      }
+      const updated = await client.query(
+        `UPDATE learning_paths SET title = COALESCE($3, title), summary = COALESCE($4, summary),
+             level = COALESCE($5, level), skill_tags = COALESCE($6::jsonb, skill_tags),
+             status = COALESCE($7, status), updated_at = now()
+         WHERE tenant_id = $1 AND id = $2 RETURNING id, slug, title, status`,
+        [tenantId, current.rows[0].id, input.title?.trim() ?? null, input.summary?.trim() ?? null,
+          input.level ?? null, input.skillTags ? JSON.stringify(input.skillTags.map((tag) => tag.trim()).filter(Boolean)) : null,
+          input.status ?? null],
+      );
+      if (input.courseSlugs) {
+        const courseIds = await this.resolvePathCourses(client, tenantId, input.courseSlugs, requestedStatus === 'published');
+        await this.replacePathCourses(client, current.rows[0].id, courseIds);
+      } else if (requestedStatus === 'published') {
+        const contents = await client.query('SELECT 1 FROM learning_path_courses WHERE path_id = $1 LIMIT 1', [current.rows[0].id]);
+        if (!contents.rows[0]) throw new BadRequestException('A learning path needs at least one course before it can be published.');
+        const unpublished = await client.query(
+          `SELECT 1 FROM learning_path_courses item JOIN courses course ON course.id = item.course_id
+           WHERE item.path_id = $1 AND course.status <> 'published' LIMIT 1`, [current.rows[0].id],
+        );
+        if (unpublished.rows[0]) throw new BadRequestException('Every course in a published learning path must also be published.');
+      }
+      await this.auditAcademyChange(client, principal, tenantId, 'academy.path_updated', 'learning_path', current.rows[0].id, { slug, status: updated.rows[0].status });
+      return updated.rows[0];
+    });
+  }
+
+  private async replaceCourseLessons(client: PoolClient, courseId: string, lessons: AuthorCourseDto['lessons']) {
+    await client.query('DELETE FROM course_lessons WHERE course_id = $1', [courseId]);
+    for (const [index, lesson] of lessons.entries()) {
+      await client.query(
+        `INSERT INTO course_lessons (course_id, position, title, content_markdown, project_prompt, assessment)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
+        [courseId, index + 1, lesson.title.trim(), lesson.contentMarkdown.trim(), lesson.projectPrompt?.trim() ?? '', JSON.stringify(lesson.assessment ?? [])],
+      );
+    }
+  }
+
+  private assertAuthoredLessons(lessons: AuthorCourseDto['lessons'], requireAssessments: boolean) {
+    if (lessons.length === 0) throw new BadRequestException('A course needs at least one lesson.');
+    for (const lesson of lessons) {
+      const questions = lesson.assessment ?? [];
+      if (requireAssessments && questions.length === 0) throw new BadRequestException('Add an assessment to every lesson before publishing the course.');
+      const ids = new Set<string>();
+      for (const question of questions) {
+        if (ids.has(question.id)) throw new BadRequestException('Assessment question identifiers must be unique within a lesson.');
+        if (question.answerIndex >= question.options.length) throw new BadRequestException('Each assessment answer must point to an available option.');
+        ids.add(question.id);
+      }
+    }
+  }
+
+  private async resolvePathCourses(client: PoolClient, tenantId: string, slugs: string[], requirePublished: boolean) {
+    const uniqueSlugs = [...new Set(slugs)];
+    if (uniqueSlugs.length !== slugs.length) throw new BadRequestException('A learning path cannot include the same course more than once.');
+    const result = await client.query(
+      `SELECT id, slug, status FROM courses
+       WHERE slug = ANY($1::text[]) AND (tenant_id IS NULL OR tenant_id = $2)`, [uniqueSlugs, tenantId],
+    );
+    if (result.rows.length !== uniqueSlugs.length) throw new BadRequestException('Every learning path course must be published publicly or owned by this workspace.');
+    if (requirePublished && result.rows.some((course) => course.status !== 'published')) {
+      throw new BadRequestException('Every course in a published learning path must also be published.');
+    }
+    return result.rows.map((course) => course.id as string);
+  }
+
+  private async replacePathCourses(client: PoolClient, pathId: string, courseIds: string[]) {
+    await client.query('DELETE FROM learning_path_courses WHERE path_id = $1', [pathId]);
+    for (const [index, courseId] of courseIds.entries()) {
+      await client.query('INSERT INTO learning_path_courses (path_id, course_id, position, required) VALUES ($1,$2,$3,true)', [pathId, courseId, index + 1]);
+    }
+  }
+
+  private async auditAcademyChange(client: PoolClient, principal: VaxiPrincipal, tenantId: string, action: string, type: string, resourceId: string, details: Record<string, unknown>) {
+    await client.query(
+      `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
+       VALUES ($1,$2,$3,$4,$5,'success',$6::jsonb)`,
+      [tenantId, principal.userId, action, type, resourceId, JSON.stringify(details)],
+    );
   }
 
   async overview(principal: VaxiPrincipal) {
@@ -438,6 +689,12 @@ export class CoursesService {
   private assertProjectReviewer(principal: VaxiPrincipal) {
     if (!['owner', 'admin', 'researcher'].includes(principal.tenantRole ?? '')) {
       throw new ForbiddenException('Workspace owner, admin, or researcher role is required to review projects.');
+    }
+  }
+
+  private assertCourseAuthor(principal: VaxiPrincipal) {
+    if (!['owner', 'admin', 'researcher'].includes(principal.tenantRole ?? '')) {
+      throw new ForbiddenException('Workspace owner, admin, or researcher role is required to author Academy content.');
     }
   }
 
