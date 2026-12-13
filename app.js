@@ -266,7 +266,7 @@ async function openAcademyCourse(slug){
     $('#modalBody').innerHTML=`<p>${esc(error instanceof Error?error.message:'Course material could not be loaded.')}</p><p>Published curriculum is served by the API gateway. Configure the VAXI API endpoint and data service to open lessons here.</p>`;
   }
 }
-document.addEventListener('click',event=>{const course=event.target.closest('[data-course-slug]');if(course){const slug=course.dataset.courseSlug,route=`/academy/${encodeURIComponent(slug)}`;if(location.protocol!=='file:'&&location.pathname!==route)location.assign(route);else openAcademyCourse(slug)}});
+document.addEventListener('click',event=>{const course=event.target.closest('[data-course-slug]');if(course){const slug=course.dataset.courseSlug,previewSuffix=academyPreviewMode?'?preview=1':'',route=`/academy/${encodeURIComponent(slug)}${previewSuffix}`;if(location.protocol!=='file:'&&location.pathname!==`/academy/${encodeURIComponent(slug)}`)location.assign(route);else openAcademyCourse(slug)}});
 try{const match=location.pathname.match(/^\/academy\/([^/]+)\/?$/);if(match)void openAcademyCourse(decodeURIComponent(match[1]))}catch{toast('This Academy course link is invalid. Return to VAXI Academy and choose a published course.')} 
 document.addEventListener('click',async event=>{
  const review=event.target.closest('[data-review-submission]');

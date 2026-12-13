@@ -66,6 +66,7 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~Build progress preview page with this ordered checklist, strike-through states, and explicit remaining work.~~
 - [x] ~~Academy preview verified at 390px mobile width without horizontal page overflow; mobile navigation and compact search remain in the viewport.~~
 - [x] ~~VAXI-branded public certificate verification page with valid, invalid, loading, and unavailable states; learner links now open the verifier.~~
+- [x] ~~Read-only Academy preview course links preserve preview mode and open the seeded lesson outlines without a live API.~~
 - [ ] Complete UX, responsive, accessibility, and screen-by-screen requirement review.
 
 ### 5. Database Design
