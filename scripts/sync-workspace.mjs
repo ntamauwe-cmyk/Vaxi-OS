@@ -29,7 +29,7 @@ const offlineDocument = `<!doctype html>
 </head>
 <body>
 ${body}
-<script src="/legacy/app.js?v=4" type="module"></script>
+<script src="/legacy/app.js?v=5" type="module"></script>
 </body>
 </html>`;
 await Promise.all([
