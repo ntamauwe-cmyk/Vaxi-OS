@@ -88,6 +88,13 @@ jobs:
           az aks get-credentials --resource-group "${{ vars.AKS_RESOURCE_GROUP }}" --name "${{ vars.AKS_CLUSTER_NAME }}" --overwrite-existing
           az aks install-cli
           kubelogin convert-kubeconfig -l azurecli
+          mesh_revision="$(az aks show --resource-group "${{ vars.AKS_RESOURCE_GROUP }}" --name "${{ vars.AKS_CLUSTER_NAME }}" --query 'serviceMeshProfile.istio.revisions[0]' -o tsv)"
+          if [ -z "$mesh_revision" ] || [ "$mesh_revision" = "None" ]; then
+            echo "AKS Istio service mesh is not enabled on this cluster." >&2
+            exit 1
+          fi
+          kubectl create namespace vaxi --dry-run=client -o yaml | kubectl apply -f -
+          kubectl label namespace vaxi "istio.io/rev=$mesh_revision" --overwrite
       - name: Deploy VAXI OS
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_config.outputs.configured == 'true'
         env:
@@ -114,6 +121,23 @@ jobs:
             --set-string ingress.host="$APP_HOST" \
             --set-string ingress.apiHost="$API_HOST" \
             --set ingress.enabled=true
+          kubectl rollout status deployment/vaxi-os-web --namespace vaxi --timeout=5m
+          kubectl rollout status deployment/vaxi-os-api --namespace vaxi --timeout=5m
+          for workload in web api; do
+            selector="app.kubernetes.io/name=vaxi-os-${workload}"
+            pods="$(kubectl get pods --namespace vaxi --selector "$selector" --output jsonpath='{.items[*].metadata.name}')"
+            if [ -z "$pods" ]; then
+              echo "No ready VAXI ${workload} pods were found for mesh verification." >&2
+              exit 1
+            fi
+            for pod in $pods; do
+              containers="$(kubectl get pod "$pod" --namespace vaxi --output jsonpath='{.spec.containers[*].name}')"
+              if ! printf '%s\n' "$containers" | grep -qw istio-proxy; then
+                echo "Istio sidecar injection is missing from pod $pod." >&2
+                exit 1
+              fi
+            done
+          done
       - name: Report skipped cloud release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_config.outputs.configured == 'false'
         run: echo "::notice::Build validation passed; Azure release was skipped because one or more Azure, registry, cluster, host, or OIDC values are not configured."

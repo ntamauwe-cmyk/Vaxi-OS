@@ -102,6 +102,11 @@ resource "azurerm_kubernetes_cluster" "vaxi" {
     outbound_type     = "loadBalancer"
   }
 
+  service_mesh_profile {
+    mode      = "Istio"
+    revisions = []
+  }
+
   oidc_issuer_enabled               = true
   workload_identity_enabled         = true
   role_based_access_control_enabled = true
