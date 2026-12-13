@@ -34,6 +34,13 @@ export class TenantsService {
     );
   }
 
+  listActivity(principal: VaxiPrincipal, query: ListDomainEventsDto) {
+    const tenantId = this.requireTenant(principal);
+    return this.database.withTenant(principal, tenantId, (client) =>
+      this.domainEvents.listActivity(client, tenantId, query.cursor, query.limit),
+    );
+  }
+
   create(principal: VaxiPrincipal, input: CreateTenantDto) {
     const tenantId = randomUUID();
     return this.database.withTenant(principal, tenantId, async (client) => {

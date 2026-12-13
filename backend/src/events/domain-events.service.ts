@@ -86,4 +86,32 @@ export class DomainEventsService {
     const items = page.rows.slice(0, boundedLimit);
     return { items, nextCursor: hasMore ? items[items.length - 1]?.eventId ?? null : null };
   }
+
+  async listActivity(client: PoolClient, tenantId: string, cursor: string | undefined, limit: number) {
+    const boundedLimit = Math.max(1, Math.min(100, Math.trunc(limit || 50)));
+    let before: { occurredAt: Date; eventId: string } | undefined;
+    if (cursor) {
+      const cursorResult = await client.query<{ occurredAt: Date; eventId: string }>(
+        `SELECT occurred_at AS "occurredAt", event_id AS "eventId"
+         FROM vaxi_workspace_activity_projection WHERE event_id = $1 AND tenant_id = $2`,
+        [cursor, tenantId],
+      );
+      before = cursorResult.rows[0];
+      if (!before) return { items: [], nextCursor: null };
+    }
+
+    const page = await client.query(
+      `SELECT event_id AS "eventId", aggregate_type AS "aggregateType",
+              aggregate_id AS "aggregateId", stream_version AS "streamVersion",
+              event_type AS "eventType", summary, occurred_at AS "occurredAt"
+       FROM vaxi_workspace_activity_projection
+       WHERE tenant_id = $1
+         AND ($2::timestamptz IS NULL OR (occurred_at, event_id) < ($2, $3::uuid))
+       ORDER BY occurred_at DESC, event_id DESC LIMIT $4`,
+      [tenantId, before?.occurredAt ?? null, before?.eventId ?? null, boundedLimit + 1],
+    );
+    const hasMore = page.rows.length > boundedLimit;
+    const items = page.rows.slice(0, boundedLimit);
+    return { items, nextCursor: hasMore ? items[items.length - 1]?.eventId ?? null : null };
+  }
 }

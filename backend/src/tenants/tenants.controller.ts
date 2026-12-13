@@ -22,6 +22,12 @@ export class TenantsController {
     return this.tenants.listEvents(request.principal, query);
   }
 
+  @Get('activity')
+  activity(@Req() request: AuthenticatedRequest, @Query() query: ListDomainEventsDto) {
+    if (!request.principal) throw new UnauthorizedException('A VAXI access token is required.');
+    return this.tenants.listActivity(request.principal, query);
+  }
+
   @Post()
   create(@Req() request: AuthenticatedRequest, @Body() input: CreateTenantDto) {
     if (!request.principal) throw new UnauthorizedException('A VAXI access token is required.');
