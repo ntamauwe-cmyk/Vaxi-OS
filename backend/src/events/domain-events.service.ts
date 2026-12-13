@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg';
 export type DomainEventInput = {
   tenantId: string;
   actorId: string;
-  aggregateType: 'tenant' | 'training_job' | 'agent' | 'marketplace_asset';
+  aggregateType: 'tenant' | 'training_job' | 'agent' | 'marketplace_asset' | 'knowledge_base' | 'model_request' | 'evaluation';
   aggregateId: string;
   eventType:
     | 'tenant.created'
@@ -17,7 +17,12 @@ export type DomainEventInput = {
     | 'agent.run_completed'
     | 'agent.run_failed'
     | 'marketplace_asset.created'
-    | 'marketplace_asset.review_requested';
+    | 'marketplace_asset.review_requested'
+    | 'knowledge_base.created'
+    | 'knowledge_source.uploaded'
+    | 'model_request.completed'
+    | 'model_request.failed'
+    | 'evaluation.completed';
   payload: Readonly<Record<string, string | number | boolean | null>>;
 };
 

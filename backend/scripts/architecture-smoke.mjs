@@ -11,6 +11,9 @@ const tenantA = randomUUID();
 const tenantB = randomUUID();
 const eventA = randomUUID();
 const eventB = randomUUID();
+const knowledgeBaseId = randomUUID();
+const modelRequestId = randomUUID();
+const evaluationId = randomUUID();
 const role = `vaxi_arch_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
 const password = randomUUID();
 let roleCreated = false;
@@ -46,6 +49,14 @@ try {
             ($4, $5, $3, 'tenant', $5, 1, 'tenant.created', '{"name":"B"}')`,
     [eventA, tenantA, userId, eventB, tenantB],
   );
+  await admin.query(
+    `INSERT INTO vaxi_domain_events
+       (tenant_id, actor_id, aggregate_type, aggregate_id, stream_version, event_type, payload)
+     VALUES ($1, $2, 'knowledge_base', $3, 1, 'knowledge_base.created', '{"name":"Smoke"}'),
+            ($1, $2, 'model_request', $4, 1, 'model_request.completed', '{"provider":"smoke"}'),
+            ($1, $2, 'evaluation', $5, 1, 'evaluation.completed', '{"judgeCount":2}')`,
+    [tenantA, userId, knowledgeBaseId, modelRequestId, evaluationId],
+  );
 
   const app = new Client({ connectionString, application_name: 'vaxi-architecture-smoke-app' });
   await app.connect();
@@ -54,10 +65,12 @@ try {
     await app.query('BEGIN');
     await app.query("SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)", [userId, tenantA]);
     const own = await app.query(
-      'SELECT event_id FROM vaxi_workspace_activity_projection ORDER BY event_id',
+      'SELECT event_id, event_type FROM vaxi_workspace_activity_projection ORDER BY event_id',
     );
-    if (own.rowCount !== 1 || own.rows[0]?.event_id !== eventA) {
-      throw new Error('Tenant A could not read exactly its own CQRS activity projection.');
+    const eventTypes = new Set(own.rows.map((row) => row.event_type));
+    if (own.rowCount !== 4 || !own.rows.some((row) => row.event_id === eventA)
+      || !['knowledge_base.created', 'model_request.completed', 'evaluation.completed'].every((type) => eventTypes.has(type))) {
+      throw new Error('Tenant A could not read its own CQRS projection across the verified domain event types.');
     }
     await app.query('COMMIT');
 

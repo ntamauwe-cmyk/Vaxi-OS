@@ -1,4 +1,5 @@
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { SecretClient } from '@azure/keyvault-secrets';
 import type Redis from 'ioredis';
 import type { VaxiPrincipal } from '../auth/identity.service';
@@ -7,6 +8,7 @@ import { AZURE_KEY_VAULT_CLIENT, REDIS_CLIENT } from '../tokens';
 import type { CreateProviderConnectionDto } from './create-provider-connection.dto';
 import type { GenerateModelDto } from './generate-model.dto';
 import { vaxiMetrics } from '../telemetry';
+import { DomainEventsService } from '../events/domain-events.service';
 
 const providerAdmins = new Set(['owner', 'admin']);
 const generationRoles = new Set(['owner', 'admin', 'developer', 'researcher']);
@@ -72,6 +74,7 @@ export class ModelGatewayService {
     private readonly database: TenantDatabaseService,
     @Inject(AZURE_KEY_VAULT_CLIENT) private readonly keyVault: SecretClient | null,
     @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
+    private readonly domainEvents: DomainEventsService,
   ) {}
 
   async listProviders(principal: VaxiPrincipal) {
@@ -285,6 +288,7 @@ export class ModelGatewayService {
     const maxAllowed = Math.min(8_192, Math.max(1, Number(policy.maxOutputTokens ?? 4_096)));
     const maxTokens = Math.min(input.maxTokens ?? Math.min(2_048, maxAllowed), maxAllowed);
     const budgetDate = await this.reserveUsage(tenantId, maxTokens);
+    const requestId = randomUUID();
     const startedAt = Date.now();
     let completion: Completion;
     try {
@@ -301,6 +305,11 @@ export class ModelGatewayService {
              VALUES ($1, $2, 'model.generation.failed', 'model_registry', $3, 'failure', $4::jsonb)`,
             [tenantId, principal.userId, selected.id, JSON.stringify({ provider: selected.provider, model: selected.providerModelId, durationMs, statusCode })],
           );
+          await this.domainEvents.append(client, {
+            tenantId, actorId: principal.userId, aggregateType: 'model_request', aggregateId: requestId,
+            eventType: 'model_request.failed',
+            payload: { modelRegistryId: selected.id, provider: selected.provider, durationMs, statusCode },
+          });
         });
       } catch {
         logger.warn('Model failure audit could not be persisted; request and prompt data are omitted.');
@@ -319,6 +328,14 @@ export class ModelGatewayService {
           inputTokens: completion.usage.inputTokens ?? null, outputTokens: completion.usage.outputTokens ?? null,
         })],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'model_request', aggregateId: requestId,
+        eventType: 'model_request.completed',
+        payload: {
+          modelRegistryId: selected.id, provider: selected.provider, durationMs,
+          inputTokens: completion.usage.inputTokens ?? null, outputTokens: completion.usage.outputTokens ?? null,
+        },
+      });
     });
     return {
       output: completion.text,

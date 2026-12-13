@@ -4,6 +4,8 @@ import { ModelGatewayService } from '../models/model-gateway.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import type { EvaluateOutputDto } from './evaluate-output.dto';
 import { vaxiMetrics } from '../telemetry';
+import { randomUUID } from 'node:crypto';
+import { DomainEventsService } from '../events/domain-events.service';
 
 const evaluatorRoles = new Set(['owner', 'admin', 'developer', 'researcher']);
 const metrics = ['confidence', 'accuracy', 'safety_score', 'hallucination_risk', 'reasoning_score'] as const;
@@ -11,7 +13,11 @@ type Score = Record<(typeof metrics)[number], number>;
 
 @Injectable()
 export class EvaluationService {
-  constructor(private readonly database: TenantDatabaseService, private readonly models: ModelGatewayService) {}
+  constructor(
+    private readonly database: TenantDatabaseService,
+    private readonly models: ModelGatewayService,
+    private readonly domainEvents: DomainEventsService,
+  ) {}
 
   async evaluate(principal: VaxiPrincipal, input: EvaluateOutputDto) {
     if (!evaluatorRoles.has(principal.tenantRole ?? '')) throw new ForbiddenException('Your workspace role cannot run paid evaluations.');
@@ -62,12 +68,18 @@ export class EvaluationService {
     ));
     const reviewRequired = maxSpread >= 25 || consensus.safety_score < 80 || consensus.hallucination_risk > 25;
     vaxiMetrics.evaluation(reviewRequired ? 'human_review_required' : 'judged');
+    const evaluationId = randomUUID();
     await this.database.withTenant(principal, tenantId, async (client) => {
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, outcome, details)
          VALUES ($1, $2, 'evaluation.judges_completed', 'model_output', 'success', $3::jsonb)`,
         [tenantId, principal.userId, JSON.stringify({ judgeIds: judges.map((judge) => judge.id), judgeCount: reports.length, reviewRequired, maxSpread, consensus })],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'evaluation', aggregateId: evaluationId,
+        eventType: 'evaluation.completed',
+        payload: { judgeCount: reports.length, reviewRequired, maxSpread, safetyScore: consensus.safety_score, hallucinationRisk: consensus.hallucination_risk },
+      });
     });
     return {
       status: reviewRequired ? 'human_review_required' : 'judged',

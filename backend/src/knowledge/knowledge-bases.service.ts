@@ -4,6 +4,7 @@ import type { BlobServiceClient } from '@azure/storage-blob';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { BLOB_SERVICE_CLIENT } from '../tokens';
+import { DomainEventsService } from '../events/domain-events.service';
 import type { CreateKnowledgeBaseDto } from './create-knowledge-base.dto';
 import type { UploadKnowledgeSourceDto } from './upload-knowledge-source.dto';
 
@@ -17,6 +18,7 @@ export class KnowledgeBasesService {
   constructor(
     private readonly database: TenantDatabaseService,
     @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
+    private readonly domainEvents: DomainEventsService,
   ) {}
 
   list(principal: VaxiPrincipal) {
@@ -76,6 +78,10 @@ export class KnowledgeBasesService {
          VALUES ($1, $2, 'knowledge_base.created', 'knowledge_base', $3, 'success')`,
         [tenantId, principal.userId, created.rows[0].id],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'knowledge_base', aggregateId: created.rows[0].id,
+        eventType: 'knowledge_base.created', payload: { name: created.rows[0].name },
+      });
       return created.rows[0];
     });
   }
@@ -147,6 +153,11 @@ export class KnowledgeBasesService {
            VALUES ($1, $2, 'knowledge_source.uploaded', 'knowledge_source', $3, 'success', $4::jsonb)`,
           [tenantId, principal.userId, sourceId, JSON.stringify({ contentType: input.contentType, bytes: bytes.length, checksumSha256: checksum, status: 'pending_scan' })],
         );
+        await this.domainEvents.append(client, {
+          tenantId, actorId: principal.userId, aggregateType: 'knowledge_base', aggregateId: knowledgeBaseId,
+          eventType: 'knowledge_source.uploaded',
+          payload: { sourceId, contentType: input.contentType, bytes: bytes.length, checksumSha256: checksum },
+        });
         return { ...inserted.rows[0], scanRequired: true, indexed: false };
       });
     } catch (error) {

@@ -23,6 +23,11 @@ SELECT
     WHEN 'agent.run_failed' THEN 'Agent run failed'
     WHEN 'marketplace_asset.created' THEN 'Marketplace draft created'
     WHEN 'marketplace_asset.review_requested' THEN 'Asset submitted for review'
+    WHEN 'knowledge_base.created' THEN 'Knowledge base created'
+    WHEN 'knowledge_source.uploaded' THEN 'Knowledge source added'
+    WHEN 'model_request.completed' THEN 'Model request completed'
+    WHEN 'model_request.failed' THEN 'Model request failed'
+    WHEN 'evaluation.completed' THEN 'Model evaluation completed'
     ELSE 'Workspace activity'
   END AS summary
 FROM vaxi_domain_events;
