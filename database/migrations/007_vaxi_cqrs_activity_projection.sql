@@ -29,3 +29,20 @@ FROM vaxi_domain_events;
 
 COMMENT ON VIEW vaxi_workspace_activity_projection IS
   'Tenant-scoped CQRS read model over the append-only VAXI domain event stream.';
+
+-- Notifications are transactionally coupled to the durable event row. Consumers
+-- treat NOTIFY as a wake-up signal and resume from the durable event cursor.
+CREATE OR REPLACE FUNCTION vaxi_notify_domain_event() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+BEGIN
+  PERFORM pg_notify('vaxi_domain_events', NEW.event_id::text);
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS vaxi_domain_event_notify ON vaxi_domain_events;
+CREATE TRIGGER vaxi_domain_event_notify
+AFTER INSERT ON vaxi_domain_events
+FOR EACH ROW EXECUTE FUNCTION vaxi_notify_domain_event();

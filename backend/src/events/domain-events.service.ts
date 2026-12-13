@@ -47,8 +47,7 @@ export class DomainEventsService {
     const persisted = inserted.rows[0];
     if (!persisted) throw new Error('The domain event was not persisted.');
 
-    // PostgreSQL delivers this notification only after the enclosing write transaction commits.
-    await client.query("SELECT pg_notify('vaxi_domain_events', $1)", [persisted.eventId]);
+    // The migration trigger sends the commit-delayed wake-up notification.
     return persisted;
   }
 

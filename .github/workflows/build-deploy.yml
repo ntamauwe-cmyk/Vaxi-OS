@@ -13,6 +13,20 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_DB: vaxi_os
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vaxi_os"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     environment:
       name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'production' || 'ci' }}
     steps:
@@ -26,6 +40,12 @@ jobs:
       - run: npm run build
       - run: npm --prefix backend ci --no-audit --no-fund
       - run: npm --prefix backend run build
+      - name: Apply PostgreSQL migrations and verify architecture boundaries
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vaxi_os
+        run: |
+          npm --prefix backend run db:migrate
+          node backend/scripts/architecture-smoke.mjs
       - uses: hashicorp/setup-terraform@v3
       - run: terraform -chdir=infra/terraform fmt -check -diff
       - run: terraform -chdir=infra/terraform init -backend=false
