@@ -40,7 +40,8 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~Validate the AKS Istio mesh profile, Helm chart, and web/API images in GitHub Actions run 26.~~
 - [x] ~~Extend domain events to knowledge bases, model requests, and evaluations; apply the forward migration and verify event type acceptance plus tenant projection isolation in GitHub Actions run 28.~~
 - [x] ~~Connect `ntamauwe-cmyk/Vaxi-OS` `main` to Vercel project `vaxi-os`; the first production deployment is READY and `vaxi-os.com` is attached with Vercel reporting the domain verified.~~
-- [ ] Deploy the VAXI API/Edge Functions and connect the frontend to the Supabase project; configure OIDC and verify authenticated workspace flows. The current Vercel deployment serves the Next.js frontend only.
+- [x] ~~Deploy the public VAXI Academy catalog Edge Function to Supabase; it serves published public course and learning-path reads through RLS.~~
+- [ ] Verify browser-to-Supabase catalog responses; deploy the authenticated VAXI API, configure OIDC, and verify authenticated workspace flows. The current Vercel deployment serves the Next.js frontend only.
 - [x] ~~Extend the durable tenant event stream and CQRS activity projection to Academy course/path/enrollment/project/assessment/completion and research run lifecycle changes; verify metadata-only payloads and isolation in PostgreSQL CI run 49233266582.~~
 - [ ] Complete implementation conformance across all approved principles, including independently deployable microservice boundaries and production multi-tenancy.
 - [ ] Full distributed architecture verification: service mesh, event-driven workflows, CQRS/event sourcing, and production multi-tenancy.
