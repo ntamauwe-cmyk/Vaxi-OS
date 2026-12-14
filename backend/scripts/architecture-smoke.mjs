@@ -133,7 +133,10 @@ try {
   if (admin._connected) {
     await admin.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [[tenantA, tenantB]]).catch(() => undefined);
     await admin.query('DELETE FROM app_users WHERE id = $1', [userId]).catch(() => undefined);
-    if (roleCreated) await admin.query(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined);
+    if (roleCreated) {
+      await admin.query(`DROP OWNED BY "${role}"`).catch(() => undefined);
+      await admin.query(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined);
+    }
     await admin.end().catch(() => undefined);
   }
 }

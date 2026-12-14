@@ -34,10 +34,11 @@ try {
 
   await admin.query(
     `INSERT INTO app_users (id, external_issuer, external_subject, email) VALUES
-      ($1, 'https://academy-smoke.invalid', $1::text, $2),
-      ($3, 'https://academy-smoke.invalid', $3::text, $4),
-      ($5, 'https://academy-smoke.invalid', $5::text, $6)`,
-    [ownerId, `owner-${suffix}@invalid.test`, researcherId, `researcher-${suffix}@invalid.test`, learnerId, `learner-${suffix}@invalid.test`],
+      ($1, 'https://academy-smoke.invalid', $2, $3),
+      ($4, 'https://academy-smoke.invalid', $5, $6),
+      ($7, 'https://academy-smoke.invalid', $8, $9)`,
+    [ownerId, ownerId, `owner-${suffix}@invalid.test`, researcherId, researcherId, `researcher-${suffix}@invalid.test`,
+      learnerId, learnerId, `learner-${suffix}@invalid.test`],
   );
   await admin.query(
     `INSERT INTO tenants (id, name, slug, created_by) VALUES
