@@ -9,8 +9,8 @@ import { addActivity, setActiveView, setCommandBarOpen } from '../lib/store';
 import { Button } from '../components/ui/button';
 
 export function Workspace({
-  markup, apiBase, oidcIssuer, oidcClientId, oidcAudience, oidcResource, oidcScope, oidcRedirectUri,
-}: { markup: string; apiBase: string; oidcIssuer: string; oidcClientId: string; oidcAudience: string; oidcResource: string; oidcScope: string; oidcRedirectUri: string }) {
+  markup, apiBase, academyCatalogUrl, supabasePublishableKey, oidcIssuer, oidcClientId, oidcAudience, oidcResource, oidcScope, oidcRedirectUri,
+}: { markup: string; apiBase: string; academyCatalogUrl: string; supabasePublishableKey: string; oidcIssuer: string; oidcClientId: string; oidcAudience: string; oidcResource: string; oidcScope: string; oidcRedirectUri: string }) {
   const reduceMotion = useReducedMotion();
   const dispatch = useDispatch<AppDispatch>();
 
@@ -49,6 +49,8 @@ export function Workspace({
       <motion.div
         className="legacy-workspace min-h-screen"
         data-vaxi-api-base={apiBase}
+        data-vaxi-academy-catalog-url={academyCatalogUrl}
+        data-vaxi-supabase-publishable-key={supabasePublishableKey}
         data-oidc-issuer={oidcIssuer}
         data-oidc-client-id={oidcClientId}
         data-oidc-audience={oidcAudience}
