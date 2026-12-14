@@ -41,7 +41,8 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~Extend domain events to knowledge bases, model requests, and evaluations; apply the forward migration and verify event type acceptance plus tenant projection isolation in GitHub Actions run 28.~~
 - [x] ~~Connect `ntamauwe-cmyk/Vaxi-OS` `main` to Vercel project `vaxi-os`; the first production deployment is READY and `vaxi-os.com` is attached with Vercel reporting the domain verified.~~
 - [x] ~~Deploy the public VAXI Academy catalog Edge Function to Supabase; it serves published public course and learning-path reads through RLS.~~
-- [ ] Verify browser-to-Supabase catalog responses; deploy the authenticated VAXI API, configure OIDC, and verify authenticated workspace flows. The current Vercel deployment serves the Next.js frontend only.
+- [x] ~~Verify the production browser-to-Supabase catalog response; the Vercel production Academy screen loads all six published courses from the active `vaxi-academy` Edge Function under RLS.~~
+- [ ] Deploy the authenticated VAXI API, configure OIDC, and verify authenticated workspace flows. The current Vercel deployment serves the Next.js frontend and public read-only Academy catalog only.
 - [x] ~~Extend the durable tenant event stream and CQRS activity projection to Academy course/path/enrollment/project/assessment/completion and research run lifecycle changes; verify metadata-only payloads and isolation in PostgreSQL CI run 49233266582.~~
 - [ ] Complete implementation conformance across all approved principles, including independently deployable microservice boundaries and production multi-tenancy.
 - [ ] Full distributed architecture verification: service mesh, event-driven workflows, CQRS/event sourcing, and production multi-tenancy.
@@ -60,7 +61,8 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 - [x] ~~GitHub Actions runs 14, 15, 16, and 18 passed Terraform validation, Helm lint, web/API builds, and both container builds. Run 17 exposed a missing review DTO; it was added before run 18.~~
 - [ ] Run Compose services and migrations; Docker daemon is unavailable in this environment.
 - [x] ~~Provision the live VAXI Supabase database and connect the Next.js frontend to Vercel; the production site is READY at `vaxi-os.com`.~~
-- [ ] Deploy the VAXI API or Supabase Edge Functions, configure OIDC and required services, connect live workspace flows, and verify backup, scaling, and recovery.
+- [x] ~~Deploy and browser-verify the public read-only Academy Supabase Edge Function; production course catalog returns all six published courses.~~
+- [ ] Deploy the authenticated VAXI API and remaining required services, configure OIDC, connect live workspace flows, and verify backup, scaling, and recovery.
 
 ### 4. UX/UI Design and VAXI Branding
 - [x] ~~VAXI / VAXI OS brand layer, Command Center, named product workspaces, account walkthrough, and dark-first UI.~~
