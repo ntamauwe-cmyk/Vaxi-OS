@@ -9,6 +9,8 @@ export default async function HomePage() {
   return <Workspace
     markup={markup}
     apiBase={process.env.VAXI_API_BASE ?? '/api/v1'}
+    academyCatalogUrl={process.env.VAXI_ACADEMY_FUNCTION_URL ?? ''}
+    supabasePublishableKey={process.env.VAXI_SUPABASE_PUBLISHABLE_KEY ?? ''}
     oidcIssuer={process.env.OIDC_ISSUER ?? ''}
     oidcClientId={process.env.OIDC_CLIENT_ID ?? ''}
     oidcAudience={process.env.OIDC_AUDIENCE ?? ''}
