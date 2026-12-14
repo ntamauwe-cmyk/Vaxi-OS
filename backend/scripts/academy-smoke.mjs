@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import pg from 'pg';
 
-const { Client } = pg;
+const require = createRequire(import.meta.url);
+const { CoursesService } = require('../dist/courses/courses.service.js');
+const { TenantDatabaseService } = require('../dist/tenants/tenant-database.service.js');
+const { Client, Pool } = pg;
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required for the Academy smoke check.');
 
@@ -15,6 +19,8 @@ const tenantB = randomUUID();
 const suffix = randomUUID().replaceAll('-', '').slice(0, 16);
 const courseSlug = `smoke-course-${suffix}`;
 const pathSlug = `smoke-path-${suffix}`;
+const serviceCourseSlug = `service-course-${suffix}`;
+const servicePathSlug = `service-path-${suffix}`;
 const role = `vaxi_academy_${suffix}`;
 const password = randomUUID();
 let roleCreated = false;
@@ -31,6 +37,10 @@ try {
   await admin.query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
   await admin.query(`GRANT SELECT ON tenant_memberships TO "${role}"`);
   await admin.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON courses, course_lessons, learning_paths, learning_path_courses TO "${role}"`);
+  await admin.query(`GRANT SELECT, INSERT, UPDATE ON learning_enrollments, lesson_progress, course_project_submissions TO "${role}"`);
+  await admin.query(`GRANT SELECT, INSERT ON lesson_attempts, learning_certificates TO "${role}"`);
+  await admin.query(`GRANT INSERT ON audit_events TO "${role}"`);
+  await admin.query(`GRANT USAGE, SELECT ON SEQUENCE audit_events_id_seq TO "${role}"`);
 
   await admin.query(
     `INSERT INTO app_users (id, external_issuer, external_subject, email) VALUES
@@ -112,7 +122,87 @@ try {
     await app.end();
   }
 
-  process.stdout.write('VAXI Academy smoke passed: researcher authoring, learner author denial, public curriculum access, and tenant isolation.\n');
+  const servicePool = new Pool({ connectionString, user: role, password, application_name: 'vaxi-academy-smoke-service', max: 2 });
+  const academy = new CoursesService(new TenantDatabaseService(servicePool), servicePool);
+  const researcher = { userId: researcherId, tenantId: tenantA, tenantRole: 'researcher' };
+  const learner = { userId: learnerId, tenantId: tenantA, tenantRole: 'learner' };
+  try {
+    await academy.createAuthoredCourse(researcher, {
+      slug: serviceCourseSlug,
+      title: 'Academy service smoke course',
+      summary: 'End-to-end learner and certificate verification.',
+      level: 'beginner',
+      estimatedMinutes: 10,
+      objectives: ['Complete a knowledge check'],
+      status: 'draft',
+      lessons: [{
+        title: 'Service-backed lesson',
+        contentMarkdown: 'This lesson verifies the Academy service against PostgreSQL.',
+        projectPrompt: 'Describe how you would check a generated answer against its source evidence.',
+        assessment: [{
+          id: 'knowledge-check', question: 'What verifies a generated claim?',
+          options: ['Fluent wording', 'Suitable evidence'], answerIndex: 1,
+          explanation: 'Important claims require suitable supporting evidence.',
+        }],
+      }],
+    });
+    const published = await academy.updateAuthoredCourse(researcher, serviceCourseSlug, { status: 'published' });
+    assert.equal(published.status, 'published', 'A complete course can be published.');
+    await academy.createAuthoredPath(researcher, {
+      slug: servicePathSlug,
+      title: 'Academy service smoke path',
+      summary: 'One-course learner journey.',
+      level: 'beginner',
+      skillTags: ['verification'],
+      courseSlugs: [serviceCourseSlug],
+      status: 'draft',
+    });
+    const publishedPath = await academy.updateAuthoredPath(researcher, servicePathSlug, { status: 'published' });
+    assert.equal(publishedPath.status, 'published', 'A path containing a published course can be published.');
+
+    const enrollment = await academy.enrollPath(learner, servicePathSlug);
+    assert.equal(enrollment.enrolledCourses, 1, 'A learner can enroll in a learning path.');
+    let course = await academy.get(learner, serviceCourseSlug);
+    assert.equal(course.lessons.length, 1);
+    assert.equal(Object.hasOwn(course.lessons[0].assessment[0], 'answerIndex'), false, 'The learner view does not expose assessment answers.');
+
+    const submission = await academy.submitProject(learner, serviceCourseSlug, course.lessons[0].id, {
+      submissionMarkdown: 'I would compare each important generated claim with the source evidence and record what supports it.',
+    });
+    assert.equal(submission.status, 'submitted', 'A learner can submit lesson project work.');
+    const queue = await academy.projectSubmissions(researcher);
+    const queued = queue.find((item) => item.id === submission.id);
+    assert.ok(queued, 'A workspace researcher can see learner project work.');
+    await academy.reviewProject(researcher, submission.id, {
+      status: 'reviewed', reviewerFeedback: 'The evidence-checking steps are clear and actionable.',
+    });
+    course = await academy.get(learner, serviceCourseSlug);
+    assert.equal(course.lessons[0].projectSubmission.reviewerFeedback, 'The evidence-checking steps are clear and actionable.');
+
+    const lessonId = course.lessons[0].id;
+    const failed = await academy.submit(learner, serviceCourseSlug, lessonId, {
+      answers: [{ questionId: 'knowledge-check', answerIndex: 0 }],
+    });
+    assert.equal(failed.passed, false, 'An incorrect assessment response is not passed.');
+    assert.equal((await academy.overview(learner)).adaptiveRecommendation.courseSlug, serviceCourseSlug,
+      'The latest failed attempt recommends the course for review.');
+    const passed = await academy.submit(learner, serviceCourseSlug, lessonId, {
+      answers: [{ questionId: 'knowledge-check', answerIndex: 1 }],
+    });
+    assert.equal(passed.courseCompleted, true, 'Passing the final lesson completes the course.');
+    assert.equal(passed.progressPercent, 100);
+
+    const overview = await academy.overview(learner);
+    assert.equal(overview.certificates.length, 1, 'A completed course issues one learner certificate.');
+    const verified = await academy.verifyCertificate(overview.certificates[0].certificateCode);
+    assert.equal(verified.status, 'valid');
+    assert.equal(verified.courseTitle, 'Academy service smoke course');
+    assert.equal(Object.hasOwn(verified, 'userId'), false, 'Public certificate verification does not expose learner identity.');
+  } finally {
+    await servicePool.end();
+  }
+
+  process.stdout.write('VAXI Academy smoke passed: authoring roles, tenant isolation, enrollment, projects/review, assessment progress, adaptive guidance, and private certificate verification.\n');
 } finally {
   if (admin._connected) {
     await admin.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [[tenantA, tenantB]]).catch(() => undefined);
