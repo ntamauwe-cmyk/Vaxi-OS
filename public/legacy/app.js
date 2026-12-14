@@ -116,6 +116,9 @@ function mountVaxiBenchmarkCatalog(){
 mountVaxiBenchmarkCatalog();
 
 const academyApi=document.querySelector('[data-vaxi-api-base]')?.dataset.vaxiApiBase||'/api/v1';
+const academyCatalogUrl=document.querySelector('[data-vaxi-academy-catalog-url]')?.dataset.vaxiAcademyCatalogUrl||'';
+const academyPublicKey=document.querySelector('[data-vaxi-supabase-publishable-key]')?.dataset.vaxiSupabasePublishableKey||'';
+async function fetchAcademyCatalog(resource){if(!academyCatalogUrl||!academyPublicKey)throw new Error('The public VAXI Academy catalog is not configured.');const response=await fetch(`${academyCatalogUrl}/${resource}`,{headers:{accept:'application/json',apikey:academyPublicKey},credentials:'omit'});const data=await response.json().catch(()=>null);if(!response.ok)throw new Error(data?.message||'The VAXI Academy catalog is unavailable.');return data}
 const workspaceRoot=document.querySelector('[data-vaxi-api-base]');
 const oidc={issuer:workspaceRoot?.dataset.oidcIssuer||'',clientId:workspaceRoot?.dataset.oidcClientId||'',audience:workspaceRoot?.dataset.oidcAudience||'',resource:workspaceRoot?.dataset.oidcResource||'',scope:workspaceRoot?.dataset.oidcScope||'openid profile email',redirectUri:workspaceRoot?.dataset.oidcRedirectUri||''};
 let vaxiAccessToken='',vaxiTokenExpiresAt=0,activeTenantId='',activeTenants=[];
