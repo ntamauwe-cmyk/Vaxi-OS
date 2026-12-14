@@ -8,5 +8,16 @@ ALTER FUNCTION public.vaxi_current_oidc_subject() SET search_path = pg_catalog, 
 ALTER FUNCTION public.vaxi_has_tenant_role(uuid, text[]) SET search_path = pg_catalog, public;
 
 REVOKE ALL ON FUNCTION public.vaxi_verify_academy_certificate(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.vaxi_verify_academy_certificate(text) FROM anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.vaxi_verify_academy_certificate(text) TO service_role;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.vaxi_verify_academy_certificate(text) FROM anon';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.vaxi_verify_academy_certificate(text) FROM authenticated';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.vaxi_verify_academy_certificate(text) TO service_role';
+  END IF;
+END;
+$$;
