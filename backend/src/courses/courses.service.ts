@@ -648,9 +648,9 @@ export class CoursesService {
       const completed = Number(status.rows[0].completed);
       const percent = total ? Math.round((completed / total) * 10000) / 100 : 0;
       await client.query(
-        `UPDATE learning_enrollments SET progress_percent = $4,
-           status = CASE WHEN $4 = 100 THEN 'completed' ELSE 'enrolled' END,
-           completed_at = CASE WHEN $4 = 100 THEN COALESCE(completed_at, now()) ELSE NULL END
+        `UPDATE learning_enrollments SET progress_percent = $4::numeric,
+           status = CASE WHEN $4::numeric = 100 THEN 'completed' ELSE 'enrolled' END,
+           completed_at = CASE WHEN $4::numeric = 100 THEN COALESCE(completed_at, now()) ELSE NULL END
          WHERE tenant_id = $1 AND user_id = $2 AND course_id = $3`, [tenantId, principal.userId, course.id, percent],
       );
       if (percent === 100) {
