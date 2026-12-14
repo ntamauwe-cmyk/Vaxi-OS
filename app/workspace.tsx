@@ -9,8 +9,8 @@ import { addActivity, setActiveView, setCommandBarOpen } from '../lib/store';
 import { Button } from '../components/ui/button';
 
 export function Workspace({
-  markup, apiBase, academyCatalogUrl, supabasePublishableKey, oidcIssuer, oidcClientId, oidcAudience, oidcResource, oidcScope, oidcRedirectUri,
-}: { markup: string; apiBase: string; academyCatalogUrl: string; supabasePublishableKey: string; oidcIssuer: string; oidcClientId: string; oidcAudience: string; oidcResource: string; oidcScope: string; oidcRedirectUri: string }) {
+  markup, apiBase, academyCatalogUrl = process.env.NEXT_PUBLIC_VAXI_ACADEMY_FUNCTION_URL ?? '', supabasePublishableKey = process.env.NEXT_PUBLIC_VAXI_SUPABASE_PUBLISHABLE_KEY ?? '', oidcIssuer, oidcClientId, oidcAudience, oidcResource, oidcScope, oidcRedirectUri,
+}: { markup: string; apiBase: string; academyCatalogUrl?: string; supabasePublishableKey?: string; oidcIssuer: string; oidcClientId: string; oidcAudience: string; oidcResource: string; oidcScope: string; oidcRedirectUri: string }) {
   const reduceMotion = useReducedMotion();
   const dispatch = useDispatch<AppDispatch>();
 
