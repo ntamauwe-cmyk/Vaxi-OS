@@ -6,6 +6,8 @@ import pg from 'pg';
 const require = createRequire(import.meta.url);
 const { CoursesService } = require('../dist/courses/courses.service.js');
 const { TenantDatabaseService } = require('../dist/tenants/tenant-database.service.js');
+const { DomainEventsService } = require('../dist/events/domain-events.service.js');
+const { ResearchService } = require('../dist/research/research.service.js');
 const { Client, Pool } = pg;
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error('DATABASE_URL is required for the Academy smoke check.');
@@ -40,6 +42,7 @@ try {
   await admin.query(`GRANT SELECT, INSERT, UPDATE ON learning_enrollments, lesson_progress, course_project_submissions TO "${role}"`);
   await admin.query(`GRANT SELECT, INSERT ON lesson_attempts, learning_certificates TO "${role}"`);
   await admin.query(`GRANT INSERT ON audit_events TO "${role}"`);
+  await admin.query(`GRANT SELECT, INSERT ON vaxi_domain_events, vaxi_workspace_activity_projection TO "${role}"`);
   await admin.query(`GRANT USAGE, SELECT ON SEQUENCE audit_events_id_seq TO "${role}"`);
 
   await admin.query(
@@ -123,7 +126,9 @@ try {
   }
 
   const servicePool = new Pool({ connectionString, user: role, password, application_name: 'vaxi-academy-smoke-service', max: 2 });
-  const academy = new CoursesService(new TenantDatabaseService(servicePool), servicePool);
+  const tenantDatabase = new TenantDatabaseService(servicePool);
+  const domainEvents = new DomainEventsService();
+  const academy = new CoursesService(tenantDatabase, servicePool, domainEvents);
   const researcher = { userId: researcherId, tenantId: tenantA, tenantRole: 'researcher' };
   const learner = { userId: learnerId, tenantId: tenantA, tenantRole: 'learner' };
   try {
@@ -198,11 +203,63 @@ try {
     assert.equal(verified.status, 'valid');
     assert.equal(verified.courseTitle, 'Academy service smoke course');
     assert.equal(Object.hasOwn(verified, 'userId'), false, 'Public certificate verification does not expose learner identity.');
+
+    const sourceId = '00000000-0000-4000-8000-000000000001';
+    const sourceEntry = {
+      id: sourceId, source: 'smoke', title: 'Research smoke source', link: 'https://example.invalid/source',
+      publishedAt: null, excerpt: 'A bounded source excerpt used to verify research lifecycle events.',
+    };
+    const redis = { get: async (key) => key === `vaxi:research:${tenantA}:${researcherId}:${sourceId}` ? JSON.stringify(sourceEntry) : null };
+    let failResearch = false;
+    const modelGateway = { generate: async () => {
+      if (failResearch) throw new Error('Expected smoke provider failure.');
+      return { output: 'A cited research summary.' };
+    } };
+    const research = new ResearchService(redis, modelGateway, tenantDatabase, domainEvents);
+    const researchRequest = { modelId: randomUUID(), format: 'summary', title: 'Research smoke', sourceItemIds: sourceId };
+    const artifact = await research.generate(researcher, researchRequest);
+    assert.equal(artifact.content, 'A cited research summary.');
+    failResearch = true;
+    await assert.rejects(research.generate(researcher, researchRequest), /Expected smoke provider failure/);
+
+    const eventClient = await servicePool.connect();
+    try {
+      await eventClient.query('BEGIN');
+      await eventClient.query("SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)", [learnerId, tenantA]);
+      const events = await eventClient.query(
+        `SELECT aggregate_type AS "aggregateType", event_type AS "eventType", payload
+         FROM vaxi_domain_events WHERE tenant_id = $1`, [tenantA],
+      );
+      const eventNames = new Set(events.rows.map((event) => `${event.aggregateType}:${event.eventType}`));
+      for (const name of [
+        'course:course.created', 'course:course.published', 'learning_path:learning_path.created',
+        'learning_path:learning_path.published', 'learning_path:learning_path.enrolled', 'course:course.enrolled',
+        'course_project:course_project.submitted', 'course_project:course_project.reviewed',
+        'course:course.assessment_failed', 'course:course.assessment_passed', 'course:course.completed',
+        'research_run:research_run.started', 'research_run:research_run.completed', 'research_run:research_run.failed',
+      ]) assert.ok(eventNames.has(name), `The Academy and research event stream contains ${name}.`);
+      assert.equal(events.rows.some((event) => JSON.stringify(event.payload).includes('compare each important generated claim')), false,
+        'The domain stream excludes learner project content.');
+      const activity = await eventClient.query(
+        `SELECT summary FROM vaxi_workspace_activity_projection
+         WHERE tenant_id = $1 AND event_type IN ('course.completed','research_run.completed')`, [tenantA],
+      );
+      assert.equal(activity.rows.some((event) => event.summary === 'Learner completed a course'), true,
+        'The CQRS activity view projects Academy completion.');
+      assert.equal(activity.rows.some((event) => event.summary === 'Research generation completed'), true,
+        'The CQRS activity view projects research completion.');
+      await eventClient.query('COMMIT');
+    } catch (error) {
+      await eventClient.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      eventClient.release();
+    }
   } finally {
     await servicePool.end();
   }
 
-  process.stdout.write('VAXI Academy smoke passed: authoring roles, tenant isolation, enrollment, projects/review, assessment progress, adaptive guidance, and private certificate verification.\n');
+  process.stdout.write('VAXI Academy/research smoke passed: tenant isolation, authoring, enrollment, projects/review, assessment progress, certificates, privacy-safe domain events, and research run outcomes.\n');
 } finally {
   if (admin._connected) {
     await admin.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [[tenantA, tenantB]]).catch(() => undefined);

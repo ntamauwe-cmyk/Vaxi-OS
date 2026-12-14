@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { POSTGRES_POOL } from '../tokens';
+import { DomainEventsService } from '../events/domain-events.service';
 import type { SubmitLessonDto } from './submit-lesson.dto';
 import type { SubmitProjectDto } from './submit-project.dto';
 import type { ReviewProjectDto } from './review-project.dto';
@@ -33,7 +34,11 @@ export function recommendNextLearningStep(paths: AdaptivePath[], latestUnpassed?
 
 @Injectable()
 export class CoursesService {
-  constructor(private readonly database: TenantDatabaseService, @Inject(POSTGRES_POOL) private readonly postgres: Pool | null) {}
+  constructor(
+    private readonly database: TenantDatabaseService,
+    @Inject(POSTGRES_POOL) private readonly postgres: Pool | null,
+    private readonly domainEvents: DomainEventsService = new DomainEventsService(),
+  ) {}
 
   async list() {
     if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
@@ -148,6 +153,10 @@ export class CoursesService {
       const course = inserted.rows[0];
       await this.replaceCourseLessons(client, course.id, input.lessons);
       await this.auditAcademyChange(client, principal, tenantId, 'academy.course_created', 'course', course.id, { slug: course.slug, status });
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: course.id,
+        eventType: 'course.created', payload: { slug: course.slug, status, lessonCount: input.lessons.length },
+      });
       return { ...course, lessons: input.lessons.length };
     });
   }
@@ -193,6 +202,13 @@ export class CoursesService {
       );
       if (input.lessons) await this.replaceCourseLessons(client, current.rows[0].id, input.lessons);
       await this.auditAcademyChange(client, principal, tenantId, 'academy.course_updated', 'course', current.rows[0].id, { slug, status: updated.rows[0].status });
+      const eventType = updated.rows[0].status !== current.rows[0].status
+        ? updated.rows[0].status === 'published' ? 'course.published' : 'course.archived'
+        : 'course.updated';
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: current.rows[0].id,
+        eventType, payload: { slug, status: updated.rows[0].status, version: updated.rows[0].version },
+      });
       return updated.rows[0];
     });
   }
@@ -213,6 +229,10 @@ export class CoursesService {
       );
       await this.replacePathCourses(client, inserted.rows[0].id, courseIds);
       await this.auditAcademyChange(client, principal, tenantId, 'academy.path_created', 'learning_path', inserted.rows[0].id, { slug: input.slug, status });
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'learning_path', aggregateId: inserted.rows[0].id,
+        eventType: 'learning_path.created', payload: { slug: input.slug, status, courseCount: courseIds.length },
+      });
       return { ...inserted.rows[0], courses: courseIds.length };
     });
   }
@@ -259,6 +279,13 @@ export class CoursesService {
         if (unpublished.rows[0]) throw new BadRequestException('Every course in a published learning path must also be published.');
       }
       await this.auditAcademyChange(client, principal, tenantId, 'academy.path_updated', 'learning_path', current.rows[0].id, { slug, status: updated.rows[0].status });
+      const eventType = updated.rows[0].status !== current.rows[0].status
+        ? updated.rows[0].status === 'published' ? 'learning_path.published' : 'learning_path.archived'
+        : 'learning_path.updated';
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'learning_path', aggregateId: current.rows[0].id,
+        eventType, payload: { slug, status: updated.rows[0].status },
+      });
       return updated.rows[0];
     });
   }
@@ -418,6 +445,10 @@ export class CoursesService {
          VALUES ($1, $2, 'learning.project_reviewed', 'course_project', $3, 'success', $4::jsonb)`,
         [tenantId, principal.userId, submissionId, JSON.stringify({ status: input.status })],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course_project', aggregateId: submissionId,
+        eventType: 'course_project.reviewed', payload: { status: input.status },
+      });
       return result.rows[0];
     });
   }
@@ -520,6 +551,10 @@ export class CoursesService {
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome)
          VALUES ($1, $2, 'learning.project_submitted', 'course_project', $3, 'success')`, [tenantId, principal.userId, result.rows[0].id],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course_project', aggregateId: result.rows[0].id,
+        eventType: 'course_project.submitted', payload: { courseId: course.id, lessonId, status: result.rows[0].status },
+      });
       return result.rows[0];
     });
   }
@@ -540,6 +575,10 @@ export class CoursesService {
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome)
          VALUES ($1, $2, 'learning.course_enrolled', 'course', $3, 'success')`, [tenantId, principal.userId, course.id],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: course.id,
+        eventType: 'course.enrolled', payload: { status: result.rows[0].status },
+      });
       return result.rows[0];
     });
   }
@@ -564,12 +603,20 @@ export class CoursesService {
              status = CASE WHEN learning_enrollments.status = 'completed' THEN 'completed' ELSE 'enrolled' END`,
           [tenantId, principal.userId, course.id],
         );
+        await this.domainEvents.append(client, {
+          tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: course.id,
+          eventType: 'course.enrolled', payload: { pathId: path.rows[0].id },
+        });
       }
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
          VALUES ($1, $2, 'learning.path_enrolled', 'learning_path', $3, 'success', $4::jsonb)`,
         [tenantId, principal.userId, path.rows[0].id, JSON.stringify({ courseCount: courses.rows.length })],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'learning_path', aggregateId: path.rows[0].id,
+        eventType: 'learning_path.enrolled', payload: { courseCount: courses.rows.length },
+      });
       return { pathTitle: path.rows[0].title, enrolledCourses: courses.rows.length };
     });
   }
@@ -636,6 +683,11 @@ export class CoursesService {
            updated_at = now()`,
         [tenantId, principal.userId, course.id, lesson.id, score, passed, attempt.rows[0].id],
       );
+      await this.domainEvents.append(client, {
+        tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: course.id,
+        eventType: passed ? 'course.assessment_passed' : 'course.assessment_failed',
+        payload: { lessonId: lesson.id, score, passed },
+      });
       const status = await client.query(
         `SELECT count(*)::int AS total,
                 count(progress.lesson_id) FILTER (WHERE progress.passed)::int AS completed
@@ -655,11 +707,17 @@ export class CoursesService {
       );
       if (percent === 100) {
         const certificateCode = `VAXI-${randomBytes(12).toString('hex').toUpperCase()}`;
-        await client.query(
+        const certificate = await client.query(
           `INSERT INTO learning_certificates (certificate_code, tenant_id, user_id, course_id)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, user_id, course_id) DO NOTHING`,
+           VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, user_id, course_id) DO NOTHING RETURNING id`,
           [certificateCode, tenantId, principal.userId, course.id],
         );
+        if (certificate.rows[0]) {
+          await this.domainEvents.append(client, {
+            tenantId, actorId: principal.userId, aggregateType: 'course', aggregateId: course.id,
+            eventType: 'course.completed', payload: { certificateIssued: true },
+          });
+        }
       }
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)

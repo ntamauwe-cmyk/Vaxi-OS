@@ -1,8 +1,11 @@
 import { BadGatewayException, BadRequestException, ForbiddenException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type Redis from 'ioredis';
 import { XMLParser } from 'fast-xml-parser';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { ModelGatewayService } from '../models/model-gateway.service';
+import { TenantDatabaseService } from '../tenants/tenant-database.service';
+import { DomainEventsService } from '../events/domain-events.service';
 import { REDIS_CLIENT } from '../tokens';
 import { GenerateResearchArtifactDto } from './research.dto';
 
@@ -24,7 +27,12 @@ type ResearchItem = { id: string; source: string; title: string; link: string; p
 
 @Injectable()
 export class ResearchService {
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis | null, private readonly models: ModelGatewayService) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
+    private readonly models: ModelGatewayService,
+    private readonly database: TenantDatabaseService,
+    private readonly domainEvents: DomainEventsService = new DomainEventsService(),
+  ) {}
 
   async feeds(principal: VaxiPrincipal) {
     this.authorize(principal);
@@ -65,16 +73,39 @@ export class ResearchService {
         ? 'Create a practical tutorial grounded only in the supplied sources. Label any inference and do not invent claims.'
         : 'Create an executive research report grounded only in the supplied sources. Separate evidence, implications, and open questions.';
     const sourceText = entries.map((entry, index) => `[${index + 1}] ${entry.title}\nSource: ${entry.source}\nPublished: ${entry.publishedAt ?? 'date unavailable'}\nURL: ${entry.link}\nExcerpt: ${entry.excerpt}`).join('\n\n');
-    const result = await this.models.generate(principal, {
-      modelRegistryId: input.modelId,
-      messages: [
-        { role: 'system', content: `${instructions} Use bracket citations such as [1] that match the source list. State when information is insufficient. Do not claim independent verification.` },
-        { role: 'user', content: `Title: ${input.title.trim()}\n\n${sourceText}` },
-      ],
-      maxTokens: 1800,
-      temperature: 0.2,
-    });
+    const runId = randomUUID();
+    const tenantId = principal.tenantId!;
+    const runPayload = { format: input.format, modelId: input.modelId, sourceCount: entries.length };
+    await this.recordRun(principal, tenantId, runId, 'research_run.started', runPayload);
+    let result: Awaited<ReturnType<ModelGatewayService['generate']>>;
+    try {
+      result = await this.models.generate(principal, {
+        modelRegistryId: input.modelId,
+        messages: [
+          { role: 'system', content: `${instructions} Use bracket citations such as [1] that match the source list. State when information is insufficient. Do not claim independent verification.` },
+          { role: 'user', content: `Title: ${input.title.trim()}\n\n${sourceText}` },
+        ],
+        maxTokens: 1800,
+        temperature: 0.2,
+      });
+    } catch (error) {
+      await this.recordRun(principal, tenantId, runId, 'research_run.failed', runPayload);
+      throw error;
+    }
+    await this.recordRun(principal, tenantId, runId, 'research_run.completed', runPayload);
     return { title: input.title.trim(), format: input.format, content: result.output, citations: entries.map((entry, index) => ({ number: index + 1, title: entry.title, source: entry.source, url: entry.link, publishedAt: entry.publishedAt })) };
+  }
+
+  private recordRun(
+    principal: VaxiPrincipal,
+    tenantId: string,
+    runId: string,
+    eventType: 'research_run.started' | 'research_run.completed' | 'research_run.failed',
+    payload: Record<string, string | number | boolean | null>,
+  ) {
+    return this.database.withTenant(principal, tenantId, (client) => this.domainEvents.append(client, {
+      tenantId, actorId: principal.userId, aggregateType: 'research_run', aggregateId: runId, eventType, payload,
+    }));
   }
 
   private authorize(principal: VaxiPrincipal) {
