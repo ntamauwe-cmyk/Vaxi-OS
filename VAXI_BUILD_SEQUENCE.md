@@ -72,6 +72,7 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 ### 5. Database Design
 - [x] ~~Ordered checksum-tracked migration runner and forward migrations for core schema, knowledge security metadata, VAXI Market drafts, and tenant domain events.~~
 - [x] ~~Academy learning paths cover beginner, intermediate, advanced, expert, and enterprise levels through forward migrations.~~
+- [ ] Disposable PostgreSQL CI applies the Academy migration chain and checks researcher course/path authoring, learner author denial, public curriculum access, and cross-tenant draft isolation.
 - [x] ~~Tenant RLS policies declared in migration source.~~
 - [ ] Apply migrations on PostgreSQL and verify constraints, tenant isolation, roles, performance, backup, retention, and rollback procedures.
 
