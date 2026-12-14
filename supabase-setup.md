@@ -1,45 +1,32 @@
-# Supabase and Vercel setup
+# VAXI Supabase backend and Vercel frontend
 
-Infinite Rem uses Supabase for email/password authentication and private PostgreSQL workspace storage. Vercel hosts the static app at **https://infiniterem.com**. No Docker or local Supabase stack is required.
+## Current project status
 
-## 1. Supabase project
+- Supabase project: `Vaxi-OS`
+- Project ref: `htsiemxrslrznhqyrsmd`
+- API URL: `https://htsiemxrslrznhqyrsmd.supabase.co`
+- VAXI migrations 001–010 are applied to the project.
+- The Supabase security advisor currently reports no security warnings.
+- Vercel project `vaxi-os` is connected to `ntamauwe-cmyk/Vaxi-OS` on `main`.
+- The Next.js frontend has a READY production deployment at [https://vaxi-os.com](https://vaxi-os.com).
+- No VAXI Supabase Edge Functions or hosted NestJS API endpoint are deployed yet. Live API and sign-in flows are not available.
 
-Create a dedicated project named `infinite-rem-production` in the **Rae Horizon Technologies Limited** organization. Review the region and billing before creation. Keep the project's secret and service-role keys private; the browser only needs its project URL and publishable key.
+## Data access and identity boundary
 
-The connected organization currently has two active free projects and Supabase rejected a third project at its free-project limit. Do not put Infinite Rem tables into the existing Rae Orbit or Rae Pay project. Free a project slot or approve an organization upgrade before provisioning the dedicated project.
+The current API source is the NestJS gateway under `backend/`. It verifies OIDC tokens, maps verified identities to VAXI users, selects the authorized tenant, and establishes request-scoped database identity for the database policy helpers. Do not place a Supabase service-role/secret key or a database password in browser code or a `NEXT_PUBLIC_*`/client-exposed variable. A publishable key alone does not provide the identity and tenant context required by the current RLS policies.
 
-## 2. Database and privacy rules
+The Next.js home page reads `VAXI_API_BASE` (default `/api/v1`) and the OIDC settings `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_AUDIENCE`, `OIDC_RESOURCE`, `OIDC_SCOPE`, and `OIDC_REDIRECT_URI`. Do not set these to placeholders. The frontend can be connected after a compatible VAXI API endpoint and the selected OIDC client are deployed and configured.
 
-Once the dedicated project is active, run [`supabase/schema.sql`](supabase/schema.sql) once in its SQL Editor. It creates a single workspace row per authenticated user and enables row-level security. Each policy checks `auth.uid()` against `user_id`; the browser cannot read or change another person's plan. The schema also adds private check-in schedule rows and a service-only event ledger for the future notification worker. Do not enable successor outreach until reminders, identity/evidence review, cancellation, idempotency, and audit handling have been deployed and verified.
+## Remaining deployment work
 
-The app stores its current plan as JSONB in `workspaces.state`. The data is not end-to-end encrypted. Do not store passwords, seed phrases, private keys, identity documents, or recovery codes. This schedule table and event ledger do not themselves send reminders or contact trusted people.
+1. Deploy the VAXI API and its required runtime services on the user-selected Supabase/Vercel target while preserving the existing tenant security model and supported transports.
+2. Configure production database connectivity, authentication, model-provider secrets, file scanning, vector search, telemetry, and remaining service dependencies.
+3. Set the Vercel frontend's `VAXI_API_BASE` and OIDC variables to verified production values.
+4. Configure the Supabase Auth/identity integration and production redirect allow-list to match `https://vaxi-os.com` once the OIDC design is implemented.
+5. Verify sign-in, tenant/workspace isolation, Academy enrollment/progress, and backend health against the deployed services before inviting users.
 
-## 3. Supabase Auth configuration
+## Migration status
 
-In **Authentication → URL Configuration**:
+The forward migration chain through `database/migrations/010_vaxi_supabase_function_hardening.sql` is applied to the live Supabase project. Migrations include the VAXI application schema, tenant RLS, event streams, Academy paths/authoring, and function security hardening. Production backups, restore rehearsal, load/performance review, and rollback procedures still need verification.
 
-- Site URL: `https://infiniterem.com`
-- Add redirect URLs: `https://infiniterem.com/**`, `http://127.0.0.1:5173/**`, and `http://localhost:5173/**`.
-
-Configure a production SMTP provider and test signup confirmation, resend confirmation, password recovery, and email changes. Supabase's default email service is intended for testing and has sending limits; do not launch relying on it for customer email.
-
-## 4. Local development
-
-Copy `.env.example` to `.env.local` and set:
-
-```dotenv
-VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_PUBLIC_KEY
-```
-
-Then run `npm ci` and `npm start`. Vite loads `.env.local`; `.gitignore` keeps it out of Git. The publishable key is designed for browser use. Never use a Supabase secret or service-role key in a `VITE_` variable.
-
-## 5. Vercel and the custom domain
-
-Connect `ntamauwe-cmyk/infinite-rem` to a Vercel project with `main` as the production branch. Use `npm run build` and `dist` as the output directory. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview, then deploy.
-
-Assign `infiniterem.com` to the Vercel project and confirm Vercel reports the domain and TLS as valid. The domain is already registered to the connected Vercel team. In Supabase Auth, keep the Site URL and production redirect allow-list aligned with the domain. The app constructs confirmation, recovery, and resend URLs from the active site origin.
-
-## Launch checks
-
-Before inviting customers, verify signup, email confirmation, login, reset-password, profile/email change, session restoration, per-user data isolation, export, and delete/clear behavior against the dedicated production project. Configure Supabase backups and account recovery, review Supabase security/performance advisors, configure Vercel production and preview variables, and complete independent security, privacy, legal, accessibility, and operational reviews.
+Do not use setup instructions or schema from other products in this VAXI project.
