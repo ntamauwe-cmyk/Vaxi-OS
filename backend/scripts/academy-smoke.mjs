@@ -34,9 +34,9 @@ try {
 
   await admin.query(
     `INSERT INTO app_users (id, external_issuer, external_subject, email) VALUES
-      ($1, 'https://academy-smoke.invalid', $1, $2),
-      ($3, 'https://academy-smoke.invalid', $3, $4),
-      ($5, 'https://academy-smoke.invalid', $5, $6)`,
+      ($1, 'https://academy-smoke.invalid', $1::text, $2),
+      ($3, 'https://academy-smoke.invalid', $3::text, $4),
+      ($5, 'https://academy-smoke.invalid', $5::text, $6)`,
     [ownerId, `owner-${suffix}@invalid.test`, researcherId, `researcher-${suffix}@invalid.test`, learnerId, `learner-${suffix}@invalid.test`],
   );
   await admin.query(
@@ -116,7 +116,10 @@ try {
   if (admin._connected) {
     await admin.query('DELETE FROM tenants WHERE id = ANY($1::uuid[])', [[tenantA, tenantB]]).catch(() => undefined);
     await admin.query('DELETE FROM app_users WHERE id = ANY($1::uuid[])', [[ownerId, researcherId, learnerId]]).catch(() => undefined);
-    if (roleCreated) await admin.query(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined);
+    if (roleCreated) {
+      await admin.query(`DROP OWNED BY "${role}"`).catch(() => undefined);
+      await admin.query(`DROP ROLE IF EXISTS "${role}"`).catch(() => undefined);
+    }
     await admin.end().catch(() => undefined);
   }
 }
