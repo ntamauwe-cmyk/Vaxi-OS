@@ -150,9 +150,10 @@ async function loadAcademy(){
   if(vaxiSession()){
     const workspaceCatalog=await academyWrite('/courses/workspace','GET');academyCourseRows=workspaceCatalog.courses;academyPathRows=workspaceCatalog.paths;
   }else{
-    const [coursesResponse,pathsResponse]=await Promise.all([fetch(`${academyApi}/courses`,{headers:{accept:'application/json'}}),fetch(`${academyApi}/courses/learning-paths`,{headers:{accept:'application/json'}})]);
-    if(!coursesResponse.ok||!pathsResponse.ok)throw new Error('Published Academy curriculum could not be loaded.');
-    academyCourseRows=await coursesResponse.json();academyPathRows=await pathsResponse.json();
+    const [academyCourses,academyPaths]=await Promise.all([fetchAcademyCatalog('courses'),fetchAcademyCatalog('learning-paths')]);
+    academyCourseRows=academyCourses;academyPathRows=academyPaths;
+    $('#academyCatalogLabel').textContent='PUBLISHED SUPABASE CATALOG';
+    $('#academyNotice').textContent='Published VAXI Academy curriculum loaded from Supabase. Sign in and select a workspace to save learning progress and receive personalized next steps.';
   }
    if(!isCurrent())return;
    academyProgress=null;
