@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { WsAdapter } from '@nestjs/platform-ws';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 
@@ -11,8 +12,9 @@ async function initialize() {
   const required = ['OIDC_ISSUER', 'OIDC_AUDIENCE', 'OIDC_JWKS_URL', 'WEB_ORIGINS'];
   const missing = required.filter(name => !process.env[name]?.trim());
   if (missing.length) throw new Error('VAXI API configuration is incomplete.');
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create(AppModule, { rawBody: true, abortOnError: false });
   app.setGlobalPrefix('api/v1');
+  app.useWebSocketAdapter(new WsAdapter(app, { maxPayload: 64 * 1024 }));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
   app.enableCors({
     origin: process.env.WEB_ORIGINS!.split(',').map(origin => origin.trim()),
