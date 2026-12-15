@@ -8,7 +8,8 @@
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "db:migrate": "node scripts/migrate.mjs",
-    "test": "npm run build && node --test test/*.test.cjs"
+    "test": "npm run build && node --test test/*.test.cjs",
+    "postinstall": "npm run build"
   },
   "dependencies": {
     "@apollo/server": "^5.0.0",
