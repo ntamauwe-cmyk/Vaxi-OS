@@ -48,7 +48,18 @@ export class HealthService {
       return { name, status: 'ok' };
     } catch (error) {
       const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : 'UNKNOWN';
-      this.logger.warn(`${name} health probe failed (${code}); dependency details are omitted from the response.`);
+      let diagnostic = '';
+      if (name === 'postgresql') {
+        try {
+          const url = new URL(process.env.DATABASE_URL ?? '');
+          const host = url.hostname.toLowerCase();
+          const kind = /^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host) ? 'supabase_pooler'
+            : /^db\.[a-z0-9]+\.supabase\.co$/.test(host) ? 'supabase_direct' : 'other';
+          const userMatches = decodeURIComponent(url.username) === 'postgres.htsiemxrslrznhqyrsmd';
+          diagnostic = ` host_kind=${kind} port=${url.port === '6543' ? '6543' : url.port === '5432' ? '5432' : 'other'} expected_user=${userMatches} password_present=${Boolean(url.password)}`;
+        } catch { diagnostic = ' invalid_connection_url'; }
+      }
+      this.logger.warn(`${name} health probe failed (${code})${diagnostic}; dependency details are omitted from the response.`);
       return { name, status: 'unavailable' };
     }
   }
