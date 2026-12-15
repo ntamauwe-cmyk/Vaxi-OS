@@ -25,9 +25,9 @@ function databaseConnectionString(): string | undefined {
   const poolerHost = process.env.SUPABASE_TRANSACTION_POOLER_HOST;
   if (!value || !poolerHost) return value;
   const url = new URL(value);
-  const direct = /^db\\.([a-z0-9]+)\\.supabase\\.co$/.exec(url.hostname);
+  const direct = /^db\.([a-z0-9]+)\.supabase\.co$/.exec(url.hostname);
   if (!direct || url.username !== 'postgres' || !['', '5432', '6543'].includes(url.port)) return value;
-  if (!/^[a-z0-9-]+\\.pooler\\.supabase\\.com$/.test(poolerHost)) {
+  if (!/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(poolerHost)) {
     throw new Error('Invalid Supabase transaction pooler host');
   }
   url.hostname = poolerHost;
