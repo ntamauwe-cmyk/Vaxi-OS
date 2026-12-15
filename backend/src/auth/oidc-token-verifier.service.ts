@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import type { JWTPayload } from 'jose';
+import { loadJose } from '../jose-loader';
 
 export type AuthenticatedPrincipal = {
   issuer: string;
@@ -12,13 +13,16 @@ export class OidcTokenVerifier {
   private readonly issuer = process.env.OIDC_ISSUER?.trim();
   private readonly audience = process.env.OIDC_AUDIENCE?.trim();
   private readonly jwksUrl = process.env.OIDC_JWKS_URL?.trim();
-  private readonly jwks = this.createJwksResolver();
+  private jwks: ReturnType<typeof import('jose')['createRemoteJWKSet']> | null = null;
 
   async verify(accessToken: string): Promise<AuthenticatedPrincipal> {
-    if (!this.issuer || !this.audience || !this.jwks) {
+    if (!this.issuer || !this.audience || !this.jwksUrl) {
       throw new ServiceUnavailableException('VAXI authentication is not configured.');
     }
     try {
+      const { createRemoteJWKSet, jwtVerify } = await loadJose();
+      this.jwks ??= this.createJwksResolver(createRemoteJWKSet);
+      if (!this.jwks) throw new Error('Invalid JWKS configuration');
       const entraMultitenant = this.issuer === 'https://login.microsoftonline.com/organizations/v2.0';
       const { payload, protectedHeader } = await jwtVerify(accessToken, this.jwks, {
         ...(entraMultitenant ? {} : { issuer: this.issuer }),
@@ -45,7 +49,7 @@ export class OidcTokenVerifier {
     }
   }
 
-  private createJwksResolver() {
+  private createJwksResolver(createRemoteJWKSet: typeof import('jose')['createRemoteJWKSet']) {
     if (!this.issuer || !this.audience || !this.jwksUrl) return null;
     try {
       const url = new URL(this.jwksUrl);
