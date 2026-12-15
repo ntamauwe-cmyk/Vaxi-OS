@@ -46,8 +46,9 @@ export class HealthService {
     try {
       await probe();
       return { name, status: 'ok' };
-    } catch {
-      this.logger.warn(`${name} health probe failed; dependency details are omitted from the response.`);
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code) ? error.code : 'UNKNOWN';
+      this.logger.warn(`${name} health probe failed (${code}); dependency details are omitted from the response.`);
       return { name, status: 'unavailable' };
     }
   }
