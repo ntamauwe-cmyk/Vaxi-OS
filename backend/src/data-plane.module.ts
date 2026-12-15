@@ -18,8 +18,27 @@ import {
 
 const logger = new Logger('DataPlane');
 
-const postgresPool = process.env.DATABASE_URL
-  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 20, connectionTimeoutMillis: 2_000 })
+// Supabase's dedicated transaction endpoint requires IPv6. When configured,
+// use the project's verified shared pooler for the matching direct endpoint.
+function databaseConnectionString(): string | undefined {
+  const value = process.env.DATABASE_URL;
+  const poolerHost = process.env.SUPABASE_TRANSACTION_POOLER_HOST;
+  if (!value || !poolerHost) return value;
+  const url = new URL(value);
+  const direct = /^db\\.([a-z0-9]+)\\.supabase\\.co$/.exec(url.hostname);
+  if (!direct || url.username !== 'postgres' || !['', '5432', '6543'].includes(url.port)) return value;
+  if (!/^[a-z0-9-]+\\.pooler\\.supabase\\.com$/.test(poolerHost)) {
+    throw new Error('Invalid Supabase transaction pooler host');
+  }
+  url.hostname = poolerHost;
+  url.port = '6543';
+  url.username = `postgres.${direct[1]}`;
+  return url.toString();
+}
+
+const connectionString = databaseConnectionString();
+const postgresPool = connectionString
+  ? new Pool({ connectionString, max: 20, connectionTimeoutMillis: 5_000 })
   : null;
 
 export const redisClient = process.env.REDIS_URL
