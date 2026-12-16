@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { BlobServiceClient } from '@azure/storage-blob';
 import type { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import type { QdrantClient } from '@qdrant/js-client-rest';
-import type Redis from 'ioredis';
 import type { Pool } from 'pg';
 import { ClamAvScannerService } from '../knowledge/clamav-scanner.service';
 import {
@@ -10,7 +9,6 @@ import {
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
   QDRANT_CLIENT,
-  REDIS_CLIENT,
 } from '../tokens';
 
 export type DependencyState = 'ok' | 'unavailable' | 'not_configured';
@@ -22,7 +20,6 @@ export class HealthService {
 
   constructor(
     @Inject(POSTGRES_POOL) private readonly postgres: Pool | null,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
     @Inject(ELASTICSEARCH_CLIENT) private readonly elasticsearch: ElasticsearchClient | null,
     @Inject(QDRANT_CLIENT) private readonly qdrant: QdrantClient | null,
     @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
@@ -32,7 +29,6 @@ export class HealthService {
   async inspectDependencies(): Promise<DependencyCheck[]> {
     const checks = await Promise.all([
       this.check('postgresql', this.postgres ? () => this.postgres!.query('SELECT 1') : null),
-      this.check('redis', this.redis ? () => this.redis!.ping() : null),
       this.check('elasticsearch', this.elasticsearch ? () => this.elasticsearch!.cluster.health() : null),
       this.check('qdrant', this.qdrant ? () => this.qdrant!.getCollections() : null),
       this.check('azure_blob', this.blobService ? () => this.blobService!.getAccountInfo() : null),
