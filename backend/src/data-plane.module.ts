@@ -4,7 +4,6 @@ import { BlobServiceClient } from '@azure/storage-blob';
 import { SecretClient } from '@azure/keyvault-secrets';
 import { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import { QdrantClient } from '@qdrant/js-client-rest';
-import Redis from 'ioredis';
 import { Pool } from 'pg';
 import { ClamAvScannerService } from './knowledge/clamav-scanner.service';
 import {
@@ -13,7 +12,6 @@ import {
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
   QDRANT_CLIENT,
-  REDIS_CLIENT,
 } from './tokens';
 
 const logger = new Logger('DataPlane');
@@ -39,10 +37,6 @@ function databaseConnectionString(): string | undefined {
 const connectionString = databaseConnectionString();
 const postgresPool = connectionString
   ? new Pool({ connectionString, max: 20, connectionTimeoutMillis: 5_000 })
-  : null;
-
-export const redisClient = process.env.REDIS_URL
-  ? new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 })
   : null;
 
 const elasticsearchClient = process.env.ELASTICSEARCH_URL
@@ -76,14 +70,12 @@ if (redisClient) {
 class DataPlaneShutdown implements OnApplicationShutdown {
   constructor(
     private readonly postgres: Pool | null,
-    private readonly redis: Redis | null,
     private readonly elasticsearch: ElasticsearchClient | null,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
     await Promise.allSettled([
       this.postgres?.end(),
-      this.redis?.quit(),
       this.elasticsearch?.close(),
     ]);
   }
@@ -93,17 +85,16 @@ class DataPlaneShutdown implements OnApplicationShutdown {
 @Module({
   providers: [
     { provide: POSTGRES_POOL, useValue: postgresPool },
-    { provide: REDIS_CLIENT, useValue: redisClient },
-    { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
+        { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
     { provide: QDRANT_CLIENT, useValue: qdrantClient },
     { provide: BLOB_SERVICE_CLIENT, useValue: blobServiceClient },
     { provide: AZURE_KEY_VAULT_CLIENT, useValue: keyVaultClient },
     ClamAvScannerService,
     {
       provide: DataPlaneShutdown,
-      useFactory: () => new DataPlaneShutdown(postgresPool, redisClient, elasticsearchClient),
+      useFactory: () => new DataPlaneShutdown(postgresPool, elasticsearchClient),
     },
   ],
-  exports: [POSTGRES_POOL, REDIS_CLIENT, ELASTICSEARCH_CLIENT, QDRANT_CLIENT, BLOB_SERVICE_CLIENT, AZURE_KEY_VAULT_CLIENT, ClamAvScannerService],
+  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, QDRANT_CLIENT, BLOB_SERVICE_CLIENT, AZURE_KEY_VAULT_CLIENT, ClamAvScannerService],
 })
 export class DataPlaneModule {}
