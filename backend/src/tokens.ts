@@ -1,4 +1,5 @@
 export const POSTGRES_POOL = Symbol('POSTGRES_POOL');
+export const REDIS_CLIENT = Symbol('REDIS_CLIENT');
 export const ELASTICSEARCH_CLIENT = Symbol('ELASTICSEARCH_CLIENT');
 export const QDRANT_CLIENT = Symbol('QDRANT_CLIENT');
 export const BLOB_SERVICE_CLIENT = Symbol('BLOB_SERVICE_CLIENT');
