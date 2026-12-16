@@ -63,10 +63,6 @@ const keyVaultClient = process.env.AZURE_KEY_VAULT_URL
   ? new SecretClient(process.env.AZURE_KEY_VAULT_URL, new DefaultAzureCredential())
   : null;
 
-if (redisClient) {
-  redisClient.on('error', (error: Error) => logger.error(`Redis connection error: ${error.message}`));
-}
-
 class DataPlaneShutdown implements OnApplicationShutdown {
   constructor(
     private readonly postgres: Pool | null,
