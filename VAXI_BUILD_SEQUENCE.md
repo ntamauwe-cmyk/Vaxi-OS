@@ -86,6 +86,7 @@ This section is mirrored in the VAXI Command Center “Build progress” screen.
 ### 6. API Design
 - [x] ~~NestJS API compile, protected OIDC routes, REST/GraphQL/WebSocket/gRPC foundations, tenant event history, validation, request IDs, and throttling source.~~
 - [x] ~~Tenant-scoped model registry/generation through Key Vault-backed routes, knowledge scan/index/search, Academy learning/progress, course and path authoring, certificate verification APIs, analytics, marketplace drafts, research feeds, and citation-linked artifact generation implemented in source.~~
+- [x] ~~Verify deployed API liveness and protected-route enforcement. The live endpoint returns HTTP 200; `/api/v1/users/me` and `/api/v1/tenants` return HTTP 401 without a bearer token, as required.~~
 - [ ] Run database-backed API and integration behavior with real dependencies, credentials, providers, and tenant memberships. The deployed preview health endpoint confirms PostgreSQL connectivity; authenticated identity/workspace integration remains unverified.
 - [ ] Complete remaining training execution, billing, and full marketplace transaction/moderation APIs.
 
