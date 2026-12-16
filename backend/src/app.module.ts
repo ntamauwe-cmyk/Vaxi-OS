@@ -5,8 +5,6 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { GraphQLModule } from '@nestjs/graphql';
 import { DataPlaneModule } from './data-plane.module';
 import { HealthModule } from './health/health.module';
-import { redisClient } from './data-plane.module';
-import { RedisThrottlerStorage } from './redis-throttler.storage';
 import { SystemResolver } from './system.resolver';
 import { TransportGateway } from './transport.gateway';
 import { PlatformGrpcController } from './grpc/platform.controller';
@@ -25,10 +23,7 @@ import { ModelsModule } from './models/models.module';
 import { ResearchModule } from './research/research.module';
 import { DomainEventsModule } from './events/domain-events.module';
 
-const throttlerOptions = {
-  throttlers: [{ name: 'default', ttl: seconds(60), limit: 120 }],
-  ...(redisClient ? { storage: new RedisThrottlerStorage(redisClient) } : {}),
-};
+const throttlerOptions = { throttlers: [{ name: 'default', ttl: seconds(60), limit: 120 }] };
 
 @Module({
   imports: [
