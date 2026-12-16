@@ -1,12 +1,10 @@
 import { BadGatewayException, BadRequestException, ForbiddenException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type Redis from 'ioredis';
 import { XMLParser } from 'fast-xml-parser';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { ModelGatewayService } from '../models/model-gateway.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { DomainEventsService } from '../events/domain-events.service';
-import { REDIS_CLIENT } from '../tokens';
 import { GenerateResearchArtifactDto } from './research.dto';
 
 const researchRoles = new Set(['owner', 'admin', 'developer', 'researcher']);
@@ -28,7 +26,6 @@ type ResearchItem = { id: string; source: string; title: string; link: string; p
 @Injectable()
 export class ResearchService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
     private readonly models: ModelGatewayService,
     private readonly database: TenantDatabaseService,
     private readonly domainEvents: DomainEventsService = new DomainEventsService(),
@@ -36,7 +33,6 @@ export class ResearchService {
 
   async feeds(principal: VaxiPrincipal) {
     this.authorize(principal);
-    if (!this.redis) throw new ServiceUnavailableException('Research source cache requires Redis.');
     const settled = await Promise.all(sources.map(async (source) => {
       try {
         const response = await fetch(source.url, { headers: { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(7000), redirect: 'error' });
@@ -48,7 +44,6 @@ export class ResearchService {
         const document = parser.parse(xml);
         const raw = document?.rss?.channel?.item ?? document?.feed?.entry ?? document?.RDF?.item ?? [];
         const entries = (Array.isArray(raw) ? raw : [raw]).slice(0, 25).map((entry: any) => this.normalizeItem(source.id, entry)).filter((entry: ResearchItem | null): entry is ResearchItem => !!entry);
-        for (const entry of entries) await this.redis!.set(this.itemKey(principal, entry.id), JSON.stringify(entry), 'EX', 1800);
         return { source: source.name, status: 'connected', items: entries };
       } catch {
         return { source: source.name, status: 'unavailable', items: [] as ResearchItem[] };
@@ -62,11 +57,7 @@ export class ResearchService {
     if (!this.redis) throw new ServiceUnavailableException('Research source cache requires Redis.');
     const ids = input.sourceItemIds.split(',').map((id) => id.trim()).filter(Boolean);
     if (!ids.length || ids.length > 5 || new Set(ids).size !== ids.length || ids.some((id) => !/^[a-f0-9-]{36}$/i.test(id))) throw new BadRequestException('Select one to five distinct feed items.');
-    const entries = await Promise.all(ids.map(async (id) => {
-      const value = await this.redis!.get(this.itemKey(principal, id));
-      if (!value) throw new BadRequestException('A selected source expired. Refresh feeds and select it again.');
-      return JSON.parse(value) as ResearchItem;
-    }));
+    throw new ServiceUnavailableException('Research feed selection requires persistent storage and is temporarily unavailable.');
     const instructions = input.format === 'summary'
       ? 'Create a concise, accurate research summary from only the supplied sources.'
       : input.format === 'tutorial'
@@ -112,8 +103,6 @@ export class ResearchService {
     if (!principal.tenantId) throw new BadRequestException('Select a workspace with the X-Tenant-ID header.');
     if (!researchRoles.has(principal.tenantRole ?? '')) throw new ForbiddenException('Your workspace role cannot use research generation.');
   }
-
-  private itemKey(principal: VaxiPrincipal, id: string) { return `vaxi:research:${principal.tenantId}:${principal.userId}:${id}`; }
 
   private normalizeItem(source: string, entry: any): ResearchItem | null {
     const title = this.text(entry.title?.['#text'] ?? entry.title);
