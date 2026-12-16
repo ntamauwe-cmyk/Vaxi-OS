@@ -57,7 +57,6 @@ export class ResearchService {
 
   async generate(principal: VaxiPrincipal, input: GenerateResearchArtifactDto) {
     this.authorize(principal);
-    if (!this.redis) throw new ServiceUnavailableException('Research source cache requires Redis.');
     const ids = input.sourceItemIds.split(',').map((id) => id.trim()).filter(Boolean);
     if (!ids.length || ids.length > 5 || new Set(ids).size !== ids.length || ids.some((id) => !/^[a-f0-9-]{36}$/i.test(id))) throw new BadRequestException('Select one to five distinct feed items.');
     const entries = ids.map((id) => {
