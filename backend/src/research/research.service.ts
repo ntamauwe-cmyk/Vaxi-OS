@@ -23,6 +23,8 @@ const manualSources = [
 const parser = new XMLParser({ ignoreAttributes: false, processEntities: false, htmlEntities: true, maxNestedTags: 30, trimValues: true });
 type ResearchItem = { id: string; source: string; title: string; link: string; publishedAt: string | null; excerpt: string };
 
+const researchCache = new Map<string, ResearchItem>();
+
 @Injectable()
 export class ResearchService {
   constructor(
@@ -44,6 +46,7 @@ export class ResearchService {
         const document = parser.parse(xml);
         const raw = document?.rss?.channel?.item ?? document?.feed?.entry ?? document?.RDF?.item ?? [];
         const entries = (Array.isArray(raw) ? raw : [raw]).slice(0, 25).map((entry: any) => this.normalizeItem(source.id, entry)).filter((entry: ResearchItem | null): entry is ResearchItem => !!entry);
+        for (const entry of entries) researchCache.set(this.itemKey(principal, entry.id), entry);
         return { source: source.name, status: 'connected', items: entries };
       } catch {
         return { source: source.name, status: 'unavailable', items: [] as ResearchItem[] };
@@ -57,7 +60,11 @@ export class ResearchService {
     if (!this.redis) throw new ServiceUnavailableException('Research source cache requires Redis.');
     const ids = input.sourceItemIds.split(',').map((id) => id.trim()).filter(Boolean);
     if (!ids.length || ids.length > 5 || new Set(ids).size !== ids.length || ids.some((id) => !/^[a-f0-9-]{36}$/i.test(id))) throw new BadRequestException('Select one to five distinct feed items.');
-    throw new ServiceUnavailableException('Research feed selection requires persistent storage and is temporarily unavailable.');
+    const entries = ids.map((id) => {
+      const entry = researchCache.get(this.itemKey(principal, id));
+      if (!entry) throw new BadRequestException('A selected source expired. Refresh feeds and select it again.');
+      return entry;
+    });
     const instructions = input.format === 'summary'
       ? 'Create a concise, accurate research summary from only the supplied sources.'
       : input.format === 'tutorial'
@@ -103,6 +110,8 @@ export class ResearchService {
     if (!principal.tenantId) throw new BadRequestException('Select a workspace with the X-Tenant-ID header.');
     if (!researchRoles.has(principal.tenantRole ?? '')) throw new ForbiddenException('Your workspace role cannot use research generation.');
   }
+
+  private itemKey(principal: VaxiPrincipal, id: string) { return `${principal.tenantId}:${principal.userId}:${id}`; }
 
   private normalizeItem(source: string, entry: any): ResearchItem | null {
     const title = this.text(entry.title?.['#text'] ?? entry.title);
