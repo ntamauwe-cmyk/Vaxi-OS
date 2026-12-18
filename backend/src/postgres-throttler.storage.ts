@@ -22,7 +22,7 @@ export class PostgresThrottlerStorage implements ThrottlerStorage {
     throttlerName: string,
   ): Promise<VaxiThrottlerStorageRecord> {
     const result = await this.postgres.query(
-      'SELECT total_hits, time_to_expire_ms, time_to_block_ms, is_blocked FROM vaxi_rate_limit_hit($1, $2, $3, $4)',
+      'SELECT total_hits, time_to_expire_ms, time_to_block_ms, is_blocked FROM public.vaxi_rate_limit_hit($1::text, $2::integer, $3::integer, $4::integer)',
       [`${throttlerName}:${key}`.slice(0, 512), Math.max(1, Math.floor(ttl)), Math.max(1, Math.floor(limit)), Math.max(1, Math.floor(blockDuration))],
     );
     const row = result.rows[0];
