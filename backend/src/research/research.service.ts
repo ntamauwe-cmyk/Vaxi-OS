@@ -23,8 +23,6 @@ const manualSources = [
 const parser = new XMLParser({ ignoreAttributes: false, processEntities: false, htmlEntities: true, maxNestedTags: 30, trimValues: true });
 type ResearchItem = { id: string; source: string; title: string; link: string; publishedAt: string | null; excerpt: string };
 
-const researchCache = new Map<string, ResearchItem>();
-
 @Injectable()
 export class ResearchService {
   constructor(
@@ -46,7 +44,7 @@ export class ResearchService {
         const document = parser.parse(xml);
         const raw = document?.rss?.channel?.item ?? document?.feed?.entry ?? document?.RDF?.item ?? [];
         const entries = (Array.isArray(raw) ? raw : [raw]).slice(0, 25).map((entry: any) => this.normalizeItem(source.id, entry)).filter((entry: ResearchItem | null): entry is ResearchItem => !!entry);
-        for (const entry of entries) researchCache.set(this.itemKey(principal, entry.id), entry);
+        await this.remember(principal, entries);
         return { source: source.name, status: 'connected', items: entries };
       } catch {
         return { source: source.name, status: 'unavailable', items: [] as ResearchItem[] };
@@ -59,8 +57,9 @@ export class ResearchService {
     this.authorize(principal);
     const ids = input.sourceItemIds.split(',').map((id) => id.trim()).filter(Boolean);
     if (!ids.length || ids.length > 5 || new Set(ids).size !== ids.length || ids.some((id) => !/^[a-f0-9-]{36}$/i.test(id))) throw new BadRequestException('Select one to five distinct feed items.');
+    const found = await this.recall(principal, ids);
     const entries = ids.map((id) => {
-      const entry = researchCache.get(this.itemKey(principal, id));
+      const entry = found.get(id);
       if (!entry) throw new BadRequestException('A selected source expired. Refresh feeds and select it again.');
       return entry;
     });
@@ -110,7 +109,31 @@ export class ResearchService {
     if (!researchRoles.has(principal.tenantRole ?? '')) throw new ForbiddenException('Your workspace role cannot use research generation.');
   }
 
-  private itemKey(principal: VaxiPrincipal, id: string) { return `${principal.tenantId}:${principal.userId}:${id}`; }
+  private async remember(principal: VaxiPrincipal, entries: ResearchItem[]) {
+    if (!entries.length) return;
+    const tenantId = principal.tenantId!;
+    await this.database.withTenant(principal, tenantId, async (client) => {
+      for (const entry of entries) {
+        await client.query(
+          `INSERT INTO research_feed_items (tenant_id, user_id, item_id, source, title, link, published_at, excerpt)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (tenant_id, user_id, item_id) DO NOTHING`,
+          [tenantId, principal.userId, entry.id, entry.source, entry.title, entry.link, entry.publishedAt, entry.excerpt],
+        );
+      }
+    });
+  }
+
+  private async recall(principal: VaxiPrincipal, ids: string[]): Promise<Map<string, ResearchItem>> {
+    const tenantId = principal.tenantId!;
+    const rows = await this.database.withTenant(principal, tenantId, async (client) => (await client.query(
+      `SELECT item_id AS id, source, title, link, published_at AS "publishedAt", excerpt
+       FROM research_feed_items
+       WHERE tenant_id = $1 AND user_id = $2 AND item_id = ANY($3::uuid[]) AND expires_at > now()`,
+      [tenantId, principal.userId, ids],
+    )).rows);
+    return new Map(rows.map((row: any) => [row.id, { ...row, publishedAt: row.publishedAt ? new Date(row.publishedAt).toISOString() : null } as ResearchItem]));
+  }
 
   private normalizeItem(source: string, entry: any): ResearchItem | null {
     const title = this.text(entry.title?.['#text'] ?? entry.title);

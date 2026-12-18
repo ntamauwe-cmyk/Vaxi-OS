@@ -11,7 +11,6 @@ import {
   AZURE_KEY_VAULT_CLIENT,
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
-  REDIS_CLIENT,
   QDRANT_CLIENT,
 } from './tokens';
 
@@ -82,8 +81,7 @@ class DataPlaneShutdown implements OnApplicationShutdown {
 @Module({
   providers: [
     { provide: POSTGRES_POOL, useValue: postgresPool },
-    { provide: REDIS_CLIENT, useValue: null },
-        { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
+    { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
     { provide: QDRANT_CLIENT, useValue: qdrantClient },
     { provide: BLOB_SERVICE_CLIENT, useValue: blobServiceClient },
     { provide: AZURE_KEY_VAULT_CLIENT, useValue: keyVaultClient },

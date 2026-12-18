@@ -22,8 +22,11 @@ import { CoursesModule } from './courses/courses.module';
 import { ModelsModule } from './models/models.module';
 import { ResearchModule } from './research/research.module';
 import { DomainEventsModule } from './events/domain-events.module';
+import { POSTGRES_POOL } from './tokens';
+import { PostgresThrottlerStorage } from './postgres-throttler.storage';
+import type { Pool } from 'pg';
 
-const throttlerOptions = { throttlers: [{ name: 'default', ttl: seconds(60), limit: 120 }] };
+const throttlers = [{ name: 'default', ttl: seconds(60), limit: 120 }];
 
 @Module({
   imports: [
@@ -53,7 +56,13 @@ const throttlerOptions = { throttlers: [{ name: 'default', ttl: seconds(60), lim
       }),
       fieldResolverEnhancers: ['guards'],
     }),
-    ThrottlerModule.forRoot(throttlerOptions),
+    ThrottlerModule.forRootAsync({
+      inject: [POSTGRES_POOL],
+      useFactory: (postgres: Pool | null) => ({
+        throttlers,
+        ...(postgres ? { storage: new PostgresThrottlerStorage(postgres) } : {}),
+      }),
+    }),
   ],
   controllers: [PlatformGrpcController],
   providers: [

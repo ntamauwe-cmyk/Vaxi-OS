@@ -13,7 +13,6 @@ async function bootstrap(): Promise<void> {
   if (process.env.NODE_ENV === 'production') {
     const required = [
       'DATABASE_URL',
-      'REDIS_URL',
       'ELASTICSEARCH_URL',
       'QDRANT_URL',
       'OIDC_ISSUER',

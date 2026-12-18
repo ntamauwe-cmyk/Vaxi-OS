@@ -39,7 +39,6 @@
     "class-validator": "^0.14.2",
     "fast-xml-parser": "^5.12.1",
     "graphql": "^16.10.0",
-    "ioredis": "^5.6.0",
     "jose": "^6.1.0",
     "pg": "^8.16.3",
     "reflect-metadata": "^0.2.2",

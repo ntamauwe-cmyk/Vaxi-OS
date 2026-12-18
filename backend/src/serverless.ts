@@ -40,7 +40,9 @@ export default async function handler(request: Request, response: Response) {
   try {
     const server = await application;
     return server(request, response);
-  } catch {
+  } catch (error) {
+    // Log the failure class and message only (never configuration values) so Vercel runtime logs show why initialization failed.
+    console.error('VAXI API initialization failed:', error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 500) : 'unknown error');
     return response.status(503).json({ status: 'unavailable' });
   }
 }
