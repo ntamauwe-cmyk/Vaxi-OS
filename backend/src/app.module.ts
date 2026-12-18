@@ -5,8 +5,6 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { GraphQLModule } from '@nestjs/graphql';
 import { DataPlaneModule } from './data-plane.module';
 import { HealthModule } from './health/health.module';
-import { redisClient } from './data-plane.module';
-import { RedisThrottlerStorage } from './redis-throttler.storage';
 import { SystemResolver } from './system.resolver';
 import { TransportGateway } from './transport.gateway';
 import { PlatformGrpcController } from './grpc/platform.controller';
@@ -24,11 +22,11 @@ import { CoursesModule } from './courses/courses.module';
 import { ModelsModule } from './models/models.module';
 import { ResearchModule } from './research/research.module';
 import { DomainEventsModule } from './events/domain-events.module';
+import { POSTGRES_POOL } from './tokens';
+import { PostgresThrottlerStorage } from './postgres-throttler.storage';
+import type { Pool } from 'pg';
 
-const throttlerOptions = {
-  throttlers: [{ name: 'default', ttl: seconds(60), limit: 120 }],
-  ...(redisClient ? { storage: new RedisThrottlerStorage(redisClient) } : {}),
-};
+const throttlers = [{ name: 'default', ttl: seconds(60), limit: 120 }];
 
 @Module({
   imports: [
@@ -58,7 +56,13 @@ const throttlerOptions = {
       }),
       fieldResolverEnhancers: ['guards'],
     }),
-    ThrottlerModule.forRoot(throttlerOptions),
+    ThrottlerModule.forRootAsync({
+      inject: [POSTGRES_POOL],
+      useFactory: (postgres: Pool | null) => ({
+        throttlers,
+        ...(postgres ? { storage: new PostgresThrottlerStorage(postgres) } : {}),
+      }),
+    }),
   ],
   controllers: [PlatformGrpcController],
   providers: [

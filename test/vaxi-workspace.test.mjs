@@ -38,7 +38,8 @@ const agentsController = await readFile(new URL('../backend/src/agents/agents.co
 const knowledgeBaseService = await readFile(new URL('../backend/src/knowledge/knowledge-bases.service.ts', import.meta.url), 'utf8');
 const knowledgeBaseController = await readFile(new URL('../backend/src/knowledge/knowledge-bases.controller.ts', import.meta.url), 'utf8');
 const knowledgeSourceDto = await readFile(new URL('../backend/src/knowledge/upload-knowledge-source.dto.ts', import.meta.url), 'utf8');
-const redisRateLimiter = await readFile(new URL('../backend/src/redis-throttler.storage.ts', import.meta.url), 'utf8');
+const rateLimiter = await readFile(new URL('../backend/src/postgres-throttler.storage.ts', import.meta.url), 'utf8');
+const rateLimitMigration = await readFile(new URL('../database/migrations/011_vaxi_redis_free_runtime_state.sql', import.meta.url), 'utf8');
 const coursesService = await readFile(new URL('../backend/src/courses/courses.service.ts', import.meta.url), 'utf8');
 const coursesController = await readFile(new URL('../backend/src/courses/courses.controller.ts', import.meta.url), 'utf8');
 const coursesModule = await readFile(new URL('../backend/src/courses/courses.module.ts', import.meta.url), 'utf8');
@@ -69,7 +70,7 @@ test('Academy routes use VAXI branding and a valid application icon', () => {
 
 test('Academy course routes open the requested course and preserve the route URL', () => {
   assert.match(frontendBehavior, /openAcademyCourse\(decodeURIComponent\(match\[1\]\)\)/);
-  assert.match(frontendBehavior, /location\.pathname!==route/);
+  assert.match(frontendBehavior, /location\.pathname!==`\/academy\//);
   assert.match(academyCoursePage, /VAXI Academy course — VAXI OS/);
 });
 
@@ -121,7 +122,7 @@ test('Academy exposes live paths, learner progress, projects, certificates, and 
   assert.doesNotMatch(behavior, /item\.learnerEmail/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS learning_certificates/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS course_project_submissions/);
-  assert.match(migration, /course_project_submissions_reviewer_update/);
+  assert.match(rateLimitMigration, /course_project_submissions_reviewer_update/);
   assert.match(body, /academyCatalog/);
   assert.match(body, /academyCertificates/);
   assert.match(coursesService, /submission_markdown AS "submissionMarkdown"/);
@@ -143,9 +144,9 @@ test('offline workspace is cached without replaying the nonce-bearing online pag
   assert.match(offline, /VAXI OS — Offline workspace/);
   assert.match(offline, /\/legacy\/app\.js/);
   assert.match(serviceWorker, /\/offline\.html/);
-  assert.match(serviceWorker, /vaxi-os-shell-v3/);
-  assert.match(workspaceShell, /legacy\/app\.js\?v=3/);
-  assert.match(workspaceShell, /legacy\/vaxi\.css\?v=3/);
+  assert.match(serviceWorker, /vaxi-os-shell-v4/);
+  assert.match(workspaceShell, /legacy\/app\.js\?v=5/);
+  assert.match(workspaceShell, /legacy\/vaxi\.css\?v=4/);
   assert.doesNotMatch(serviceWorker, /cache\.put\('\//);
 });
 
@@ -215,7 +216,7 @@ test('Academy migration seeds six courses across every level with tenant-scoped 
 });
 
 test('local infrastructure definition includes the approved persistence and retrieval services', () => {
-  for (const service of ['postgres', 'redis', 'elasticsearch', 'qdrant', 'azurite', 'api-gateway']) {
+  for (const service of ['postgres', 'elasticsearch', 'qdrant', 'azurite', 'api-gateway']) {
     assert.match(compose, new RegExp(`^  ${service}:`, 'm'), `${service} service is defined`);
   }
 });
@@ -237,7 +238,8 @@ test('API authentication validates issuer, audience, signature keys, token age, 
   assert.match(tokenVerifier, /issuer: this\.issuer/);
   assert.match(tokenVerifier, /audience: this\.audience/);
   assert.match(tokenVerifier, /algorithms: \['RS256', 'ES256'\]/);
-  assert.match(tokenVerifier, /maxTokenAge: '15 minutes'/);
+  assert.match(tokenVerifier, /'15 minutes'/);
+  assert.match(tokenVerifier, /entraMultitenant/);
   assert.match(authGuard, /Bearer\\s/);
   assert.match(authGuard, /isPublic\) return true/);
   assert.match(authGuard, /resolvePrincipal\(external, requestedTenantId\)/);
@@ -312,9 +314,12 @@ test('database startup migration is serialized, transactional, and checksum-trac
   assert.match(compose, /service_completed_successfully/);
 });
 
-test('Redis throttling keeps the request window and block duration as separate atomic keys', () => {
-  assert.match(redisRateLimiter, /redis\.call\('INCR'/);
-  assert.match(redisRateLimiter, /redis\.call\('PSETEX'/);
-  assert.match(redisRateLimiter, /timeToBlockExpire/);
-  assert.match(redisRateLimiter, /Math\.ceil\(Number\(blockTtlValue\) \/ 1_000\)/);
+test('PostgreSQL throttling keeps the request window and block duration as separate atomic state', () => {
+  assert.match(rateLimiter, /vaxi_rate_limit_hit/);
+  assert.match(rateLimiter, /timeToBlockExpire/);
+  assert.match(rateLimitMigration, /window_expires_at/);
+  assert.match(rateLimitMigration, /blocked_until/);
+  assert.match(rateLimitMigration, /SECURITY DEFINER/);
+  assert.match(rateLimitMigration, /ALTER TABLE model_usage_budgets FORCE ROW LEVEL SECURITY/);
+  assert.match(rateLimitMigration, /ALTER TABLE research_feed_items FORCE ROW LEVEL SECURITY/);
 });

@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import type { JWTPayload } from 'jose';
+import { loadJose } from '../jose-loader';
 
 export type AuthenticatedPrincipal = {
   issuer: string;
@@ -12,28 +13,43 @@ export class OidcTokenVerifier {
   private readonly issuer = process.env.OIDC_ISSUER?.trim();
   private readonly audience = process.env.OIDC_AUDIENCE?.trim();
   private readonly jwksUrl = process.env.OIDC_JWKS_URL?.trim();
-  private readonly jwks = this.createJwksResolver();
+  private jwks: ReturnType<typeof import('jose')['createRemoteJWKSet']> | null = null;
 
   async verify(accessToken: string): Promise<AuthenticatedPrincipal> {
-    if (!this.issuer || !this.audience || !this.jwks) {
+    if (!this.issuer || !this.audience || !this.jwksUrl) {
       throw new ServiceUnavailableException('VAXI authentication is not configured.');
     }
     try {
-      const { payload } = await jwtVerify(accessToken, this.jwks, {
-        issuer: this.issuer,
+      const { createRemoteJWKSet, jwtVerify } = await loadJose();
+      this.jwks ??= this.createJwksResolver(createRemoteJWKSet);
+      if (!this.jwks) throw new Error('Invalid JWKS configuration');
+      const entraMultitenant = this.issuer === 'https://login.microsoftonline.com/organizations/v2.0';
+      const { payload, protectedHeader } = await jwtVerify(accessToken, this.jwks, {
+        ...(entraMultitenant ? {} : { issuer: this.issuer }),
         audience: this.audience,
         algorithms: ['RS256', 'ES256'],
         requiredClaims: ['iss', 'aud', 'sub', 'exp'],
-        maxTokenAge: '15 minutes',
+        maxTokenAge: entraMultitenant ? '90 minutes' : '15 minutes',
         clockTolerance: 5,
       });
+      if (entraMultitenant) {
+        const tid = payload.tid;
+        const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (typeof tid !== 'string' || !guid.test(tid) || tid.toLowerCase() === '9188040d-6c67-4c5b-b112-36a304b66dad' ||
+            payload.iss !== `https://login.microsoftonline.com/${tid}/v2.0` || payload.ver !== '2.0' ||
+            typeof payload.scp !== 'string' || !payload.scp.split(' ').includes('access_as_user')) throw new Error('Invalid Entra claims');
+        const keys = this.jwks.jwks()?.keys.filter(key => key.kid === protectedHeader.kid && (!key.alg || key.alg === protectedHeader.alg) && (!key.use || key.use === 'sig'));
+        const keyIssuer = (keys?.length === 1 ? keys[0] : undefined) as (JsonWebKey & { issuer?: string }) | undefined;
+        if (!keyIssuer || typeof keyIssuer.issuer !== 'string' ||
+            keyIssuer.issuer.replace('{tenantid}', tid) !== payload.iss) throw new Error('Invalid Entra signing key issuer');
+      }
       return this.toPrincipal(payload);
     } catch {
       throw new UnauthorizedException('A valid VAXI access token is required.');
     }
   }
 
-  private createJwksResolver() {
+  private createJwksResolver(createRemoteJWKSet: typeof import('jose')['createRemoteJWKSet']) {
     if (!this.issuer || !this.audience || !this.jwksUrl) return null;
     try {
       const url = new URL(this.jwksUrl);

@@ -16,19 +16,6 @@ services:
       timeout: 3s
       retries: 20
 
-  redis:
-    image: redis:8.6-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "127.0.0.1:6379:6379"
-    volumes:
-      - vaxi-redis:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
     environment:
@@ -82,7 +69,6 @@ services:
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
       DATABASE_URL: postgresql://vaxi:${VAXI_LOCAL_POSTGRES_PASSWORD:-vaxi-local-only}@postgres:5432/vaxi_os
-      REDIS_URL: redis://redis:6379
       ELASTICSEARCH_URL: http://elasticsearch:9200
       QDRANT_URL: http://qdrant:6333
       AZURE_STORAGE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
@@ -116,8 +102,6 @@ services:
       migrate:
         condition: service_completed_successfully
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
@@ -162,7 +146,6 @@ services:
 
 volumes:
   vaxi-postgres:
-  vaxi-redis:
   vaxi-elasticsearch:
   vaxi-qdrant:
   vaxi-blob:

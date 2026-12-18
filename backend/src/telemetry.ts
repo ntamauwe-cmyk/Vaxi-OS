@@ -26,7 +26,6 @@ const sdk = endpoint ? new NodeSDK({
         if (typeof host === 'string') span.setAttribute('url.full', `http://${host}${path}`);
       },
     },
-    '@opentelemetry/instrumentation-ioredis': { enabled: false },
     '@opentelemetry/instrumentation-fs': { enabled: false },
   })],
 }) : null;

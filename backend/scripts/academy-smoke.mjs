@@ -209,13 +209,22 @@ try {
       id: sourceId, source: 'smoke', title: 'Research smoke source', link: 'https://example.invalid/source',
       publishedAt: null, excerpt: 'A bounded source excerpt used to verify research lifecycle events.',
     };
-    const redis = { get: async (key) => key === `vaxi:research:${tenantA}:${researcherId}:${sourceId}` ? JSON.stringify(sourceEntry) : null };
+    const seed = await servicePool.connect();
+    try {
+      await seed.query('BEGIN');
+      await seed.query("SELECT set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)", [researcherId, tenantA]);
+      await seed.query(
+        `INSERT INTO research_feed_items (tenant_id, user_id, item_id, source, title, link, excerpt) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [tenantA, researcherId, sourceId, sourceEntry.source, sourceEntry.title, sourceEntry.link, sourceEntry.excerpt],
+      );
+      await seed.query('COMMIT');
+    } finally { seed.release(); }
     let failResearch = false;
     const modelGateway = { generate: async () => {
       if (failResearch) throw new Error('Expected smoke provider failure.');
       return { output: 'A cited research summary.' };
     } };
-    const research = new ResearchService(redis, modelGateway, tenantDatabase, domainEvents);
+    const research = new ResearchService(modelGateway, tenantDatabase, domainEvents);
     const researchRequest = { modelId: randomUUID(), format: 'summary', title: 'Research smoke', sourceItemIds: sourceId };
     const artifact = await research.generate(researcher, researchRequest);
     assert.equal(artifact.content, 'A cited research summary.');

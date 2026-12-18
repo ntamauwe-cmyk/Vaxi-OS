@@ -1,10 +1,9 @@
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { SecretClient } from '@azure/keyvault-secrets';
-import type Redis from 'ioredis';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
-import { AZURE_KEY_VAULT_CLIENT, REDIS_CLIENT } from '../tokens';
+import { AZURE_KEY_VAULT_CLIENT } from '../tokens';
 import type { CreateProviderConnectionDto } from './create-provider-connection.dto';
 import type { GenerateModelDto } from './generate-model.dto';
 import { vaxiMetrics } from '../telemetry';
@@ -13,21 +12,6 @@ import { DomainEventsService } from '../events/domain-events.service';
 const providerAdmins = new Set(['owner', 'admin']);
 const generationRoles = new Set(['owner', 'admin', 'developer', 'researcher']);
 const logger = new Logger('ModelGatewayService');
-const reserveModelUsageScript = `
-local requests = tonumber(redis.call('GET', KEYS[1]) or '0')
-local outputTokens = tonumber(redis.call('GET', KEYS[2]) or '0')
-local requestLimit = tonumber(ARGV[1])
-local outputLimit = tonumber(ARGV[2])
-local reserve = tonumber(ARGV[3])
-if requests + 1 > requestLimit or outputTokens + reserve > outputLimit then
-  return {0, requests, outputTokens}
-end
-requests = redis.call('INCR', KEYS[1])
-if requests == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[4]) end
-outputTokens = redis.call('INCRBY', KEYS[2], reserve)
-if outputTokens == reserve then redis.call('PEXPIRE', KEYS[2], ARGV[4]) end
-return {1, requests, outputTokens}
-`;
 const officialEndpoints: Record<string, string> = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
@@ -73,7 +57,6 @@ export class ModelGatewayService {
   constructor(
     private readonly database: TenantDatabaseService,
     @Inject(AZURE_KEY_VAULT_CLIENT) private readonly keyVault: SecretClient | null,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis | null,
     private readonly domainEvents: DomainEventsService,
   ) {}
 
@@ -122,17 +105,19 @@ export class ModelGatewayService {
 
   async usage(principal: VaxiPrincipal) {
     const tenantId = this.requireTenant(principal);
-    if (!this.redis) throw new ServiceUnavailableException('VAXI workspace model budgets are not configured.');
     const dateKey = new Date().toISOString().slice(0, 10);
     const requestLimit = this.integerSetting('VAXI_MAX_MODEL_REQUESTS_PER_TENANT_DAILY', 100, 1, 100_000);
     const outputTokenLimit = this.integerSetting('VAXI_MAX_MODEL_OUTPUT_TOKENS_PER_TENANT_DAILY', 50_000, 1_000, 10_000_000);
     try {
-      const [requests, outputTokens] = await this.redis.mget(
-        `vaxi:model-budget:${tenantId}:${dateKey}:requests`,
-        `vaxi:model-budget:${tenantId}:${dateKey}:output-tokens`,
-      );
-      const requestCount = Number(requests ?? 0);
-      const outputTokenCount = Number(outputTokens ?? 0);
+      const row = await this.database.withTenant(principal, tenantId, async (client) => {
+        const result = await client.query(
+          'SELECT requests, output_tokens FROM model_usage_budgets WHERE tenant_id = $1 AND usage_date = $2::date',
+          [tenantId, dateKey],
+        );
+        return result.rows[0] as { requests: number; output_tokens: string } | undefined;
+      });
+      const requestCount = Number(row?.requests ?? 0);
+      const outputTokenCount = Number(row?.output_tokens ?? 0);
       return {
         date: dateKey,
         requests: requestCount,
@@ -287,7 +272,7 @@ export class ModelGatewayService {
     const policy = (selected.policy ?? {}) as { maxOutputTokens?: number };
     const maxAllowed = Math.min(8_192, Math.max(1, Number(policy.maxOutputTokens ?? 4_096)));
     const maxTokens = Math.min(input.maxTokens ?? Math.min(2_048, maxAllowed), maxAllowed);
-    const budgetDate = await this.reserveUsage(tenantId, maxTokens);
+    const budgetDate = await this.reserveUsage(principal, tenantId, maxTokens);
     const requestId = randomUUID();
     const startedAt = Date.now();
     let completion: Completion;
@@ -317,7 +302,7 @@ export class ModelGatewayService {
       throw error;
     }
     const durationMs = Date.now() - startedAt;
-    await this.reconcileOutputUsage(tenantId, budgetDate, maxTokens, completion.usage.outputTokens);
+    await this.reconcileOutputUsage(principal, tenantId, budgetDate, maxTokens, completion.usage.outputTokens);
 
     await this.database.withTenant(principal, tenantId, async (client) => {
       await client.query(
@@ -348,26 +333,28 @@ export class ModelGatewayService {
     };
   }
 
-  private async reserveUsage(tenantId: string, outputTokens: number): Promise<string> {
-    if (!this.redis) throw new ServiceUnavailableException('VAXI workspace model budgets are not configured.');
+  private async reserveUsage(principal: VaxiPrincipal, tenantId: string, outputTokens: number): Promise<string> {
     const maxRequests = this.integerSetting('VAXI_MAX_MODEL_REQUESTS_PER_TENANT_DAILY', 100, 1, 100_000);
     const maxOutputTokens = this.integerSetting('VAXI_MAX_MODEL_OUTPUT_TOKENS_PER_TENANT_DAILY', 50_000, 1_000, 10_000_000);
-    const now = new Date();
-    const dateKey = now.toISOString().slice(0, 10);
-    const expiresAt = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    const ttl = Math.max(1, expiresAt - now.getTime());
+    const dateKey = new Date().toISOString().slice(0, 10);
     try {
-      const result = await this.redis.eval(
-        reserveModelUsageScript,
-        2,
-        `vaxi:model-budget:${tenantId}:${dateKey}:requests`,
-        `vaxi:model-budget:${tenantId}:${dateKey}:output-tokens`,
-        maxRequests,
-        maxOutputTokens,
-        outputTokens,
-        ttl,
-      ) as Array<number | string>;
-      if (Number(result[0]) !== 1) throw new HttpException('This workspace has reached its daily model request or output-token budget.', 429);
+      // One atomic statement: the row is created or incremented only while
+      // both the request and output-token limits still hold.
+      const reserved = await this.database.withTenant(principal, tenantId, async (client) => {
+        const result = await client.query(
+          `INSERT INTO model_usage_budgets AS budget (tenant_id, usage_date, requests, output_tokens)
+           SELECT $1::uuid, $2::date, 1, $3::bigint WHERE $3::bigint <= $5::bigint AND $4::integer >= 1
+           ON CONFLICT (tenant_id, usage_date) DO UPDATE
+             SET requests = budget.requests + 1,
+                 output_tokens = budget.output_tokens + $3::bigint,
+                 updated_at = now()
+             WHERE budget.requests + 1 <= $4::integer AND budget.output_tokens + $3::bigint <= $5::bigint
+           RETURNING budget.requests`,
+          [tenantId, dateKey, outputTokens, maxRequests, maxOutputTokens],
+        );
+        return result.rowCount === 1;
+      });
+      if (!reserved) throw new HttpException('This workspace has reached its daily model request or output-token budget.', 429);
       return dateKey;
     } catch (error) {
       if (error instanceof HttpException && error.getStatus() === 429) throw error;
@@ -375,11 +362,15 @@ export class ModelGatewayService {
     }
   }
 
-  private async reconcileOutputUsage(tenantId: string, dateKey: string, reservedTokens: number, actualTokens?: number) {
-    if (!this.redis || !Number.isInteger(actualTokens) || actualTokens! < 0 || actualTokens! > reservedTokens) return;
+  private async reconcileOutputUsage(principal: VaxiPrincipal, tenantId: string, dateKey: string, reservedTokens: number, actualTokens?: number) {
+    if (!Number.isInteger(actualTokens) || actualTokens! < 0 || actualTokens! > reservedTokens) return;
     const delta = actualTokens! - reservedTokens;
     try {
-      await this.redis.incrby(`vaxi:model-budget:${tenantId}:${dateKey}:output-tokens`, delta);
+      await this.database.withTenant(principal, tenantId, (client) => client.query(
+        `UPDATE model_usage_budgets SET output_tokens = GREATEST(0, output_tokens + $3::bigint), updated_at = now()
+         WHERE tenant_id = $1 AND usage_date = $2::date`,
+        [tenantId, dateKey, delta],
+      ));
     } catch {
       logger.warn('Workspace model budget reconciliation failed; the conservative reservation is retained.');
     }
