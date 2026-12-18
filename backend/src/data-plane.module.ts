@@ -35,6 +35,17 @@ function databaseConnectionString(): string | undefined {
 }
 
 const connectionString = databaseConnectionString();
+// Log only the Supabase project ref (not a secret) so a wrong DATABASE_URL is diagnosable from runtime logs.
+if (connectionString) {
+  try {
+    const url = new URL(connectionString);
+    const ref = /^postgres\.([a-z0-9]+)$/.exec(decodeURIComponent(url.username))?.[1]
+      ?? /^db\.([a-z0-9]+)\.supabase\.co$/.exec(url.hostname)?.[1] ?? 'unknown';
+    logger.log(`Database connection targets Supabase project ref ${ref}`);
+  } catch {
+    logger.warn('DATABASE_URL could not be parsed.');
+  }
+}
 const postgresPool = connectionString
   ? new Pool({ connectionString, max: 20, connectionTimeoutMillis: 5_000 })
   : null;
