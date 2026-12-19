@@ -29,7 +29,7 @@ export class HealthService {
         if (!result.rowCount) throw new Error('vector_extension_missing');
       } : null),
       this.check('source_storage', this.postgres ? () => this.postgres!.query('SELECT 1 FROM knowledge_source_objects LIMIT 1') : null),
-      this.check('clamav', process.env.CLAMAV_HOST ? () => this.scanner.ping() : null),
+      this.check('file_scan', this.scanner ? () => this.scanner.ping() : null),
     ]);
     return checks;
   }

@@ -40,6 +40,8 @@ jobs:
       - run: npm run build
       - run: npm --prefix backend ci --no-audit --no-fund
       - run: npm --prefix backend run build
+      - run: npm test
+      - run: npm --prefix backend test
       - name: Apply PostgreSQL migrations and verify tenant and Academy boundaries
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vaxi_os

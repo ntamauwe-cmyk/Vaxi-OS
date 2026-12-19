@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { HealthService } = require('../dist/health/health.service.js');
 
 test('readiness reports every approved data service as unconfigured instead of claiming healthy', async () => {
-  const health = new HealthService(null, null, null, null);
+  const health = new HealthService(null, null, null);
   const result = await health.inspectDependencies();
 
   assert.deepEqual(result.map((service) => service.status), [
@@ -16,11 +16,10 @@ test('readiness checks each configured dependency and reports failures without l
   const health = new HealthService(
     { query: async () => ({ rows: [{ '?column?': 1 }], rowCount: 1 }) },
     { cluster: { health: async () => ({ status: 'green' }) } },
-    { getAccountInfo: async () => { throw secretError; } },
-    null,
+    { ping: async () => { throw secretError; } },
   );
   const result = await health.inspectDependencies();
 
-  assert.deepEqual(result.map((service) => service.status), ['ok', 'ok', 'ok', 'unavailable', 'not_configured']);
+  assert.deepEqual(result.map((service) => service.status), ['ok', 'ok', 'ok', 'ok', 'unavailable']);
   assert.ok(!JSON.stringify(result).includes('private password'));
 });
