@@ -262,7 +262,7 @@ test('API authentication validates issuer, audience, signature keys, token age, 
   assert.match(knowledgeBaseController, /:knowledgeBaseId\/sources/);
   assert.match(knowledgeBaseService, /knowledge_base\.created/);
   assert.match(knowledgeBaseService, /knowledge_sources/);
-  assert.match(knowledgeBaseService, /uploadData\(bytes/);
+  assert.match(knowledgeBaseService, /putSourceObject\(client, tenantId, blobKey, input\.contentType, bytes\)/);
   assert.match(knowledgeBaseService, /pending_scan/);
   assert.match(knowledgeBaseService, /sourceSizeLimit = 64 \* 1024/);
   assert.match(knowledgeBaseService, /createHash\('sha256'\)/);
