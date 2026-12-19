@@ -1,9 +1,9 @@
 import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, HttpException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { SecretClient } from '@azure/keyvault-secrets';
+import type { SupabaseVaultSecretStore } from '../provider-secret-store';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
-import { AZURE_KEY_VAULT_CLIENT } from '../tokens';
+import { PROVIDER_SECRET_STORE } from '../tokens';
 import type { CreateProviderConnectionDto } from './create-provider-connection.dto';
 import type { GenerateModelDto } from './generate-model.dto';
 import { vaxiMetrics } from '../telemetry';
@@ -56,7 +56,7 @@ async function boundedJson(response: Response, maximumBytes = 2 * 1024 * 1024): 
 export class ModelGatewayService {
   constructor(
     private readonly database: TenantDatabaseService,
-    @Inject(AZURE_KEY_VAULT_CLIENT) private readonly keyVault: SecretClient | null,
+    @Inject(PROVIDER_SECRET_STORE) private readonly secretStore: SupabaseVaultSecretStore | null,
     private readonly domainEvents: DomainEventsService,
   ) {}
 
@@ -135,20 +135,20 @@ export class ModelGatewayService {
   async createProvider(principal: VaxiPrincipal, input: CreateProviderConnectionDto) {
     const tenantId = this.requireTenant(principal);
     this.requireRole(principal, providerAdmins, 'Only workspace owners and admins can configure model providers.');
-    if (!this.keyVault) throw new ServiceUnavailableException('Azure Key Vault is not configured for provider credentials.');
+    if (!this.secretStore) throw new ServiceUnavailableException('Supabase Vault is not configured for provider credentials.');
     if (!input.displayName.trim() || input.models.some((model) => !model.displayName.trim())) {
       throw new BadRequestException('Provider and model display names cannot be blank.');
     }
     const secretName = `vaxi-${tenantId.replaceAll('-', '')}-${input.provider}-${input.secretAlias.toLowerCase()}`;
     try {
-      const secret = await this.keyVault.getSecret(secretName);
+      const secret = await this.secretStore.getSecret(secretName);
       if (!secret.value || secret.properties.enabled === false) {
-        throw new BadRequestException('The configured Key Vault secret is empty or disabled.');
+        throw new BadRequestException('The configured Vault secret is empty or missing.');
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
-      logger.warn('Provider setup could not read the tenant-scoped Key Vault secret.');
-      throw new ServiceUnavailableException(`Create and enable the Key Vault secret ${secretName} before adding this provider.`);
+      logger.warn('Provider setup could not read the tenant-scoped Vault secret.');
+      throw new ServiceUnavailableException(`Create the Supabase Vault secret ${secretName} before adding this provider.`);
     }
     return this.database.withTenant(principal, tenantId, async (client) => {
       try {
@@ -208,7 +208,7 @@ export class ModelGatewayService {
   async enableProvider(principal: VaxiPrincipal, providerConnectionId: string) {
     const tenantId = this.requireTenant(principal);
     this.requireRole(principal, providerAdmins, 'Only workspace owners and admins can enable model providers.');
-    if (!this.keyVault) throw new ServiceUnavailableException('Azure Key Vault is not configured for provider credentials.');
+    if (!this.secretStore) throw new ServiceUnavailableException('Supabase Vault is not configured for provider credentials.');
     const connection = await this.database.withTenant(principal, tenantId, async (client) => {
       const result = await client.query(
         `SELECT secret_reference AS "secretReference" FROM provider_connections WHERE id = $1 AND tenant_id = $2`,
@@ -218,10 +218,10 @@ export class ModelGatewayService {
       return result.rows[0];
     });
     try {
-      const secret = await this.keyVault.getSecret(connection.secretReference);
+      const secret = await this.secretStore.getSecret(connection.secretReference);
       if (!secret.value || secret.properties.enabled === false) throw new Error('secret_unavailable');
     } catch {
-      throw new ServiceUnavailableException('The provider credential cannot be enabled because its Key Vault secret is unavailable.');
+      throw new ServiceUnavailableException('The provider credential cannot be enabled because its Vault secret is unavailable.');
     }
     return this.database.withTenant(principal, tenantId, async (client) => {
       await client.query(`UPDATE provider_connections SET status = 'active', updated_at = now() WHERE id = $1 AND tenant_id = $2`, [providerConnectionId, tenantId]);
@@ -259,15 +259,15 @@ export class ModelGatewayService {
       return result.rows[0];
     });
     if (!(selected.capabilities as string[]).includes('chat')) throw new BadRequestException('This model is not registered for chat generation.');
-    if (!this.keyVault) throw new ServiceUnavailableException('Azure Key Vault is not configured for provider credentials.');
+    if (!this.secretStore) throw new ServiceUnavailableException('Supabase Vault is not configured for provider credentials.');
 
     let credential: string;
     try {
-      const secret = await this.keyVault.getSecret(selected.secretReference);
+      const secret = await this.secretStore.getSecret(selected.secretReference);
       if (!secret.value || secret.properties.enabled === false) throw new Error('secret_unavailable');
       credential = secret.value;
     } catch {
-      throw new ServiceUnavailableException('The configured provider credential is unavailable in Azure Key Vault.');
+      throw new ServiceUnavailableException('The configured provider credential is unavailable in Supabase Vault.');
     }
     const policy = (selected.policy ?? {}) as { maxOutputTokens?: number };
     const maxAllowed = Math.min(8_192, Math.max(1, Number(policy.maxOutputTokens ?? 4_096)));
@@ -416,7 +416,7 @@ export class ModelGatewayService {
       let apiVersion = process.env.AZURE_OPENAI_API_VERSION;
       if (provider === 'microsoft') {
         let config: { apiKey?: string; endpoint?: string; apiVersion?: string } = {};
-        try { config = JSON.parse(secretValue); } catch { /* key can be held in Key Vault while endpoint stays in server configuration */ }
+        try { config = JSON.parse(secretValue); } catch { /* key can be held in Supabase Vault while endpoint stays in server configuration */ }
         apiKey = config.apiKey ?? secretValue;
         endpoint = config.endpoint ?? process.env.AZURE_OPENAI_ENDPOINT;
         apiVersion = config.apiVersion ?? apiVersion;
