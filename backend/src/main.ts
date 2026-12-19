@@ -14,7 +14,6 @@ async function bootstrap(): Promise<void> {
     const required = [
       'DATABASE_URL',
       'ELASTICSEARCH_URL',
-      'QDRANT_URL',
       'OIDC_ISSUER',
       'OIDC_AUDIENCE',
       'OIDC_JWKS_URL',

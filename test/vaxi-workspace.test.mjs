@@ -216,7 +216,7 @@ test('Academy migration seeds six courses across every level with tenant-scoped 
 });
 
 test('local infrastructure definition includes the approved persistence and retrieval services', () => {
-  for (const service of ['postgres', 'elasticsearch', 'qdrant', 'azurite', 'api-gateway']) {
+  for (const service of ['postgres', 'elasticsearch', 'azurite', 'api-gateway']) {
     assert.match(compose, new RegExp(`^  ${service}:`, 'm'), `${service} service is defined`);
   }
 });
