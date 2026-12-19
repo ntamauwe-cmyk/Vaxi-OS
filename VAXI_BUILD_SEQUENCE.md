@@ -234,3 +234,10 @@ Track every requirement as `Not started`, `In design`, `In implementation`, `Ver
 - **Limit:** this is a baseline policy check, not a signature-based antivirus engine. If binary or Office/PDF uploads are ever allowed, a ClamAV server must be added before that change.
 - **Not yet verified:** an upload and scan through the deployed API with a real token.
 
+### 2026-12-19 — API runs under a non-bypass database role; RLS enforced (stage 7 Security)
+
+- **Problem:** the API connects as the Supabase `postgres` role, which has `BYPASSRLS`, so tenant RLS was not enforced for API queries; isolation depended on each query's explicit `tenant_id` filter.
+- **Implemented:** migration `015_vaxi_api_runtime_role.sql` (applied live) creates `vaxi_api` (NOLOGIN, NOBYPASSRLS, not superuser) with table/sequence grants, append-only audit and domain-event tables, no access to `rate_limit_counters`, and no access to the provider-secret reader. With `VAXI_API_DB_ROLE=vaxi_api`, every request transaction (`TenantDatabaseService`, `IdentityService`, public course catalog reads) runs `SET LOCAL ROLE vaxi_api`. New CI check `backend/scripts/api-role-smoke.mjs` runs the real services under the role: sign-in, workspace membership, public catalog, knowledge create/upload/scan/index/search, budgets, and cross-workspace isolation. With the role switched off the same test fails ("workspace B read workspace A stored sources"), confirming the gap was real. CI now also runs the workspace and backend unit tests and uses a pgvector PostgreSQL image.
+- **Evidence (live, rolled back):** as `vaxi_api` with no workspace context: 0 tenants, 0 users, 0 knowledge bases, 0 audit rows visible; 6 published courses visible; `rate_limit_counters` and the provider-secret function denied; certificate verification callable.
+- **Not yet verified:** authenticated flows on the deployed API with a real Entra token; see the rollout entry below for the production switch-over.
+

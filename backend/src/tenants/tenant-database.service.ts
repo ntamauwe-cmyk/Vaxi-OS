@@ -1,3 +1,4 @@
+import { applyApiRole } from '../db-role';
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { POSTGRES_POOL } from '../tokens';
@@ -28,6 +29,7 @@ export class TenantDatabaseService {
     const client = await this.postgres.connect();
     try {
       await client.query('BEGIN');
+      await applyApiRole(client);
       await client.query("SELECT set_config('app.user_id', $1, true)", [principal.userId]);
       if (tenantId) await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       const result = await operation(client);
