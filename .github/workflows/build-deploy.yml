@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18.7-alpine
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_DB: vaxi_os
           POSTGRES_USER: postgres
@@ -49,6 +49,7 @@ jobs:
           npm --prefix backend run db:migrate
           node backend/scripts/architecture-smoke.mjs
           node backend/scripts/knowledge-storage-smoke.mjs
+          node backend/scripts/api-role-smoke.mjs
           node backend/scripts/academy-smoke.mjs
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
       - run: terraform -chdir=infra/terraform fmt -check -diff

@@ -6,11 +6,8 @@
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
-    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN
-      CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
-    ELSE
-      CREATE EXTENSION IF NOT EXISTS vector;
-    END IF;
+    CREATE SCHEMA IF NOT EXISTS extensions;
+    CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
     EXECUTE format('ALTER TABLE public.knowledge_chunks ADD COLUMN IF NOT EXISTS embedding %s',
       (SELECT format('%I.vector', n.nspname) FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'));
   END IF;

@@ -44,6 +44,7 @@ services:
     environment:
       NODE_ENV: development
       PORT: 4100
+      VAXI_API_DB_ROLE: vaxi_api
       WEB_ORIGINS: http://localhost:3000
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}

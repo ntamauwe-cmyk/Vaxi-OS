@@ -1,3 +1,4 @@
+import { applyApiRole } from '../db-role';
 import {
   ForbiddenException,
   Inject,
@@ -31,6 +32,7 @@ export class IdentityService {
     const client = await this.postgres.connect();
     try {
       await client.query('BEGIN');
+      await applyApiRole(client);
       await client.query(
         "SELECT set_config('app.oidc_issuer', $1, true), set_config('app.oidc_subject', $2, true)",
         [external.issuer, external.subject],

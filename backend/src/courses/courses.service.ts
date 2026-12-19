@@ -1,3 +1,4 @@
+import { withApiRole } from '../db-role';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -42,7 +43,7 @@ export class CoursesService {
 
   async list() {
     if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
-    const result = await this.postgres.query(
+    const result = await withApiRole(this.postgres, (client) => client.query(
         `SELECT course.id, course.slug, course.title, course.summary, course.level,
                 course.estimated_minutes AS "estimatedMinutes", course.objectives,
                 count(lesson.id)::int AS "lessonCount"
@@ -51,13 +52,13 @@ export class CoursesService {
          GROUP BY course.id ORDER BY CASE course.level
            WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2 WHEN 'advanced' THEN 3
            WHEN 'expert' THEN 4 ELSE 5 END, course.title`,
-    );
+    ));
     return result.rows;
   }
 
   async paths() {
     if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
-    const result = await this.postgres.query(
+    const result = await withApiRole(this.postgres, (client) => client.query(
       `SELECT path.id, path.slug, path.title, path.summary, path.level, path.skill_tags AS "skillTags",
               COALESCE(jsonb_agg(jsonb_build_object(
                 'slug', course.slug, 'title', course.title, 'level', course.level,
@@ -69,7 +70,7 @@ export class CoursesService {
        WHERE path.status = 'published'
        GROUP BY path.id ORDER BY CASE path.level WHEN 'beginner' THEN 1 WHEN 'intermediate' THEN 2
          WHEN 'advanced' THEN 3 WHEN 'expert' THEN 4 ELSE 5 END, path.title`,
-    );
+    ));
     return result.rows;
   }
 
@@ -456,26 +457,29 @@ export class CoursesService {
   async verifyCertificate(code: string) {
     if (!/^VAXI-[A-F0-9]{24}$/.test(code)) throw new NotFoundException('Certificate not found.');
     if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
-    const result = await this.postgres.query(
+    const result = await withApiRole(this.postgres, (client) => client.query(
       `SELECT course_title AS "courseTitle", course_level AS level, issued_at AS "issuedAt",
               certificate_code AS "certificateCode"
        FROM vaxi_verify_academy_certificate($1)`, [code],
-    );
+    ));
     if (!result.rows[0]) throw new NotFoundException('Certificate not found.');
     return { ...result.rows[0], status: 'valid' };
   }
 
   async publicCourse(slug: string) {
     if (!this.postgres) throw new ServiceUnavailableException('VAXI data storage is not configured.');
-    const course = await this.postgres.query(
-      `SELECT id, slug, title, summary, level, estimated_minutes AS "estimatedMinutes", objectives
-       FROM courses WHERE slug = $1 AND status = 'published'`, [slug],
-    );
-    if (!course.rows[0]) throw new NotFoundException('Published course not found.');
-    const lessons = await this.postgres.query(
-      `SELECT id, position, title, content_markdown AS "contentMarkdown", project_prompt AS "projectPrompt", assessment
-       FROM course_lessons WHERE course_id = $1 ORDER BY position`, [course.rows[0].id],
-    );
+    const { course, lessons } = await withApiRole(this.postgres, async (client) => {
+      const found = await client.query(
+        `SELECT id, slug, title, summary, level, estimated_minutes AS "estimatedMinutes", objectives
+         FROM courses WHERE slug = $1 AND status = 'published'`, [slug],
+      );
+      if (!found.rows[0]) throw new NotFoundException('Published course not found.');
+      const items = await client.query(
+        `SELECT id, position, title, content_markdown AS "contentMarkdown", project_prompt AS "projectPrompt", assessment
+         FROM course_lessons WHERE course_id = $1 ORDER BY position`, [found.rows[0].id],
+      );
+      return { course: found, lessons: items };
+    });
     return {
       ...course.rows[0], enrollment: null,
       lessons: lessons.rows.map((lesson) => ({ ...lesson, assessment: assessmentForLearners(lesson.assessment as AssessmentQuestion[]) })),
