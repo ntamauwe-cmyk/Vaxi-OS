@@ -18,6 +18,7 @@ export async function applyApiRole(client: Pick<PoolClient, 'query'>): Promise<v
 
 /** Run a read-only operation without a tenant context, under the runtime role. */
 export async function withApiRole<T>(pool: Pool, operation: (client: PoolClient) => Promise<T>): Promise<T> {
+  if (!apiRoleName()) return operation(pool as unknown as PoolClient);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
