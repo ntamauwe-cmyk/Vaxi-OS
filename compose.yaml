@@ -16,22 +16,6 @@ services:
       timeout: 3s
       retries: 20
 
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0
-    environment:
-      discovery.type: single-node
-      xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms768m -Xmx768m
-    ports:
-      - "127.0.0.1:9200:9200"
-    volumes:
-      - vaxi-elasticsearch:/usr/share/elasticsearch/data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-
   clamav:
     image: clamav/clamav:1.5
     volumes:
@@ -50,7 +34,6 @@ services:
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-}
       OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
       DATABASE_URL: postgresql://vaxi:${VAXI_LOCAL_POSTGRES_PASSWORD:-vaxi-local-only}@postgres:5432/vaxi_os
-      ELASTICSEARCH_URL: http://elasticsearch:9200
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
       AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
@@ -78,9 +61,8 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
-      elasticsearch:
-        condition: service_healthy
-      web:
+
+  web:
     build:
       context: .
       dockerfile: Dockerfile
@@ -114,5 +96,4 @@ services:
 
 volumes:
   vaxi-postgres:
-  vaxi-elasticsearch:
   vaxi-clamav:

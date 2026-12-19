@@ -1,9 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import type { Pool } from 'pg';
 import { ClamAvScannerService } from '../knowledge/clamav-scanner.service';
 import {
-  ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
 } from '../tokens';
 
@@ -16,14 +14,12 @@ export class HealthService {
 
   constructor(
     @Inject(POSTGRES_POOL) private readonly postgres: Pool | null,
-    @Inject(ELASTICSEARCH_CLIENT) private readonly elasticsearch: ElasticsearchClient | null,
     private readonly scanner: ClamAvScannerService,
   ) {}
 
   async inspectDependencies(): Promise<DependencyCheck[]> {
     const checks = await Promise.all([
       this.check('postgresql', this.postgres ? () => this.postgres!.query('SELECT 1') : null),
-      this.check('elasticsearch', this.elasticsearch ? () => this.elasticsearch!.cluster.health() : null),
       this.check('pgvector', this.postgres ? async () => {
         const result = await this.postgres!.query("SELECT 1 FROM pg_extension WHERE extname = 'vector'");
         if (!result.rowCount) throw new Error('vector_extension_missing');

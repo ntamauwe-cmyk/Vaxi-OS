@@ -241,3 +241,9 @@ Track every requirement as `Not started`, `In design`, `In implementation`, `Ver
 - **Evidence (live, rolled back):** as `vaxi_api` with no workspace context: 0 tenants, 0 users, 0 knowledge bases, 0 audit rows visible; 6 published courses visible; `rate_limit_counters` and the provider-secret function denied; certificate verification callable.
 - **Not yet verified:** authenticated flows on the deployed API with a real Entra token; see the rollout entry below for the production switch-over.
 
+### 2026-12-19 — Production switch to the non-bypass role; Elasticsearch removed (stage 7 Security / stage 5 Database)
+
+- **Rollout evidence:** `VAXI_API_DB_ROLE=vaxi_api` was added to the `vaxi-os-api` production environment and production redeployed (`dpl_AjcQaaTy6fhEm6Vh8VxZwYTJL8fk`, commit `bf3146a`). After the switch `/api/v1/courses` and `/api/v1/courses/learning-paths` (which now run under the role) returned the expected data, `/models/usage` returned 401 without a token, and `get_runtime_errors` showed no errors from this deployment. Authenticated flows (sign-in, workspace data) are verified only by the CI smoke test and the live role checks above, not with a real Entra token.
+- **Elasticsearch removed:** the code only created and health-checked an Elasticsearch client; nothing queried it. Client, `@elastic/elasticsearch`, `ELASTICSEARCH_URL`, the readiness check and the compose service are removed. If full-text search is needed later, use PostgreSQL full-text search (`tsvector`) in the existing database.
+- **Fixed:** an earlier edit of mine to `compose.yaml` (B3) had broken its structure (the `web` service header). Restored, and a new unit test now fails on that kind of damage.
+
