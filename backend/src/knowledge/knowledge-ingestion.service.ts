@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
 import { deleteSourceObject, readSourceObject } from './knowledge-source-store';
-import { ClamAvScannerService } from './clamav-scanner.service';
+import { ClamAvScannerService, type ScanResult } from './clamav-scanner.service';
 import { KnowledgeEmbeddingsService } from './knowledge-embeddings.service';
 
 const knowledgeAuthors = new Set(['owner', 'admin', 'developer', 'researcher']);
@@ -87,7 +87,7 @@ export class KnowledgeIngestionService {
       throw new ConflictException('The quarantined source checksum did not match its upload record.');
     }
 
-    let scan: { clean: boolean; signatureVersion: string };
+    let scan: ScanResult;
     try {
       scan = await this.scanner.scan(bytes);
     } catch (error) {
@@ -98,13 +98,13 @@ export class KnowledgeIngestionService {
       await this.database.withTenant(principal, tenantId, async (client) => {
         await client.query(
           `UPDATE knowledge_sources SET status = 'rejected', scan_result = 'infected', processing_started_at = NULL,
-             scan_engine = 'clamd', scan_signature_version = $3, scanned_at = now(), failure_code = NULL
-           WHERE id = $1 AND tenant_id = $2`, [sourceId, tenantId, scan.signatureVersion],
+             scan_engine = $4, scan_signature_version = $3, scanned_at = now(), failure_code = NULL
+           WHERE id = $1 AND tenant_id = $2`, [sourceId, tenantId, scan.signatureVersion, scan.engine],
         );
         await client.query(
           `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
            VALUES ($1, $2, 'knowledge_source.scan_rejected', 'knowledge_source', $3, 'denied', $4::jsonb)`,
-          [tenantId, principal.userId, sourceId, JSON.stringify({ scanEngine: 'clamd' })],
+          [tenantId, principal.userId, sourceId, JSON.stringify({ scanEngine: scan.engine })],
         );
       });
       await this.database.withTenant(principal, tenantId, (client) => deleteSourceObject(client, tenantId, source.blobKey)).catch(() => undefined);
@@ -113,9 +113,9 @@ export class KnowledgeIngestionService {
 
     await this.database.withTenant(principal, tenantId, async (client) => {
       await client.query(
-        `UPDATE knowledge_sources SET scan_result = 'clean', scan_engine = 'clamd',
+        `UPDATE knowledge_sources SET scan_result = 'clean', scan_engine = $4,
            scan_signature_version = $3, scanned_at = now() WHERE id = $1 AND tenant_id = $2`,
-        [sourceId, tenantId, scan.signatureVersion],
+        [sourceId, tenantId, scan.signatureVersion, scan.engine],
       );
     });
 
@@ -165,7 +165,7 @@ export class KnowledgeIngestionService {
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
          VALUES ($1, $2, 'knowledge_source.indexed', 'knowledge_source', $3, 'success', $4::jsonb)`,
-        [tenantId, principal.userId, sourceId, JSON.stringify({ chunkCount: points.length, scanEngine: 'clamd' })],
+        [tenantId, principal.userId, sourceId, JSON.stringify({ chunkCount: points.length, scanEngine: scan.engine })],
       );
     });
     return { id: sourceId, status: 'indexed', indexed: true, chunkCount: points.length };

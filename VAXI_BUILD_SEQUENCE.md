@@ -228,3 +228,9 @@ Track every requirement as `Not started`, `In design`, `In implementation`, `Ver
 - **Finding (pre-existing, not fixed here):** the API connects as the Supabase `postgres` role, which has `BYPASSRLS`. In production, tenant isolation therefore relies on the explicit `tenant_id` filter in every API query, not on RLS. RLS is only enforced when queries run as a non-bypass role (as CI does). Recommended follow-up: run API queries under a dedicated non-bypass role.
 - **Not yet verified:** upload, scan and index through the deployed API with a real token; ClamAV scanning and the embeddings provider are still unconfigured.
 
+### 2026-12-19 — File scanning without a ClamAV server (stage 7 Security)
+
+- **Implemented and verified locally:** when `CLAMAV_HOST` is not set, the API scans knowledge sources with a built-in text policy scanner (`vaxi-text-policy`): it rejects the antivirus self-test string and content carrying executable, archive, PDF or shebang headers, on top of the existing limits (UTF-8 text only, 64 KiB, no control characters, valid JSON for JSON). The engine actually used is recorded in `knowledge_sources.scan_engine` and the audit trail (previously hard-coded `clamd`). With `CLAMAV_HOST` set, ClamAV via clamd is used unchanged and an unreachable server still fails closed. `/health/ready` reports `file_scan`. New tests cover clean text, rejection cases, fallback selection and the unreachable-ClamAV case; backend 14/14 pass.
+- **Limit:** this is a baseline policy check, not a signature-based antivirus engine. If binary or Office/PDF uploads are ever allowed, a ClamAV server must be added before that change.
+- **Not yet verified:** an upload and scan through the deployed API with a real token.
+

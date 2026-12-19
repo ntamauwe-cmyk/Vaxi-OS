@@ -1,12 +1,33 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { connect } from 'node:net';
 
+export type ScanResult = { clean: boolean; signatureVersion: string; engine: 'clamd' | 'vaxi-text-policy' };
+
+// Standard antivirus self-test string; every scanner should flag it.
+const eicar = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+
+/**
+ * Baseline policy check used when no ClamAV server is configured. Knowledge sources are limited to
+ * small UTF-8 text files, so this rejects the antivirus test string and content that carries
+ * executable or archive headers. It is not a signature-based antivirus engine.
+ */
+export function scanTextPolicy(bytes: Buffer): ScanResult {
+  const text = bytes.toString('utf8');
+  const head = text.slice(0, 8);
+  const executable = head.startsWith('MZ') || head.startsWith('\x7fELF') || head.startsWith('PK\u0003\u0004')
+    || head.startsWith('%PDF-') || head.startsWith('#!')
+    || text.includes('This program cannot be run in DOS mode');
+  const clean = !text.includes(eicar) && !executable;
+  return { clean, signatureVersion: 'vaxi-text-policy-1', engine: 'vaxi-text-policy' };
+}
+
 @Injectable()
 export class ClamAvScannerService {
   async ping(): Promise<void> {
     const host = process.env.CLAMAV_HOST;
     const port = Number(process.env.CLAMAV_PORT ?? 3310);
-    if (!host || !Number.isInteger(port) || port < 1 || port > 65_535) {
+    if (!host) return; // built-in text policy scanner is always available
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
       throw new ServiceUnavailableException('VAXI malware scanning is not configured.');
     }
     await new Promise<void>((resolve, reject) => {
@@ -31,10 +52,11 @@ export class ClamAvScannerService {
     });
   }
 
-  async scan(bytes: Buffer): Promise<{ clean: boolean; signatureVersion: string }> {
+  async scan(bytes: Buffer): Promise<ScanResult> {
     const host = process.env.CLAMAV_HOST;
     const port = Number(process.env.CLAMAV_PORT ?? 3310);
-    if (!host || !Number.isInteger(port) || port < 1 || port > 65_535) {
+    if (!host) return scanTextPolicy(bytes);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
       throw new ServiceUnavailableException('VAXI malware scanning is not configured.');
     }
 
@@ -59,9 +81,9 @@ export class ClamAvScannerService {
         socket.end();
         const result = text.replace(/\0+$/g, '').trim();
         if (/^stream: OK$/i.test(result)) {
-          resolve({ clean: true, signatureVersion: 'clamd-stream' });
+          resolve({ clean: true, signatureVersion: 'clamd-stream', engine: 'clamd' });
         } else if (/^stream: .+ FOUND$/i.test(result)) {
-          resolve({ clean: false, signatureVersion: 'clamd-stream' });
+          resolve({ clean: false, signatureVersion: 'clamd-stream', engine: 'clamd' });
         } else {
           reject(new ServiceUnavailableException('VAXI malware scanner returned an invalid result.'));
         }

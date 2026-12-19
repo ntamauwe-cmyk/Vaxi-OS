@@ -18,7 +18,6 @@ async function bootstrap(): Promise<void> {
       'OIDC_AUDIENCE',
       'OIDC_JWKS_URL',
       'WEB_ORIGINS',
-      'CLAMAV_HOST',
       'OTEL_EXPORTER_OTLP_ENDPOINT',
     ];
     const missing = required.filter((name) => !process.env[name]?.trim());
