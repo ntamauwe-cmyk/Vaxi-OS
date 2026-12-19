@@ -100,7 +100,7 @@ test('AI execution is not presented as live while no model provider is connected
   assert.match(body, /NOT CONNECTED/);
   assert.match(behavior, /Live AI generation is not enabled|Live AI generation is not available/);
   assert.match(behavior, /Provider API keys are never entered into VAXI/);
-  assert.match(behavior, /Azure Key Vault/);
+  assert.match(behavior, /Supabase Vault/);
 });
 
 test('external AI work guide is separate from VAXI account onboarding', () => {

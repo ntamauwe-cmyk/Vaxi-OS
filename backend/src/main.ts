@@ -19,7 +19,6 @@ async function bootstrap(): Promise<void> {
       'OIDC_AUDIENCE',
       'OIDC_JWKS_URL',
       'WEB_ORIGINS',
-      'AZURE_KEY_VAULT_URL',
       'CLAMAV_HOST',
       'OTEL_EXPORTER_OTLP_ENDPOINT',
     ];
