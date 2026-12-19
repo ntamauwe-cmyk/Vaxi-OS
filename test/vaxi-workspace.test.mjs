@@ -216,9 +216,29 @@ test('Academy migration seeds six courses across every level with tenant-scoped 
 });
 
 test('local infrastructure definition includes the approved persistence and retrieval services', () => {
-  for (const service of ['postgres', 'elasticsearch', 'api-gateway']) {
+  for (const service of ['postgres', 'api-gateway', 'web', 'migrate']) {
     assert.match(compose, new RegExp(`^  ${service}:`, 'm'), `${service} service is defined`);
   }
+});
+
+test('local infrastructure definition is well formed: dependencies reference defined services and volumes', () => {
+  const services = new Set([...compose.matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)].map((match) => match[1]));
+  services.delete('services'); services.delete('volumes');
+  const topLevel = compose.split(/^volumes:\s*$/m);
+  const serviceBlock = topLevel[0];
+  const volumeNames = new Set([...(topLevel[1] ?? '').matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)].map((match) => match[1]));
+  for (const match of serviceBlock.matchAll(/^      ([a-z][a-z0-9-]*):\n        condition: /gm)) {
+    assert.ok(services.has(match[1]), `depends_on references undefined service ${match[1]}`);
+  }
+  for (const match of serviceBlock.matchAll(/^      - (vaxi-[a-z0-9-]+):/gm)) {
+    assert.ok(volumeNames.has(match[1]), `volume ${match[1]} is not declared`);
+  }
+  const lines = serviceBlock.split('\n');
+  lines.forEach((line, index) => {
+    if (/^ {6}[a-z][a-z0-9-]*:\s*$/.test(line)) {
+      assert.match(lines[index + 1] ?? '', /^ {8}\S/, `"${line.trim()}" is an empty or mis-indented key`);
+    }
+  });
 });
 
 test('backend scaffold exposes the specified REST, GraphQL, WebSocket, and gRPC transports', () => {

@@ -1,11 +1,9 @@
 import { Global, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { SupabaseVaultSecretStore } from './provider-secret-store';
-import { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import { Pool } from 'pg';
 import { ClamAvScannerService } from './knowledge/clamav-scanner.service';
 import {
   PROVIDER_SECRET_STORE,
-  ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
 } from './tokens';
 
@@ -45,26 +43,13 @@ const postgresPool = connectionString
   ? new Pool({ connectionString, max: 20, connectionTimeoutMillis: 5_000 })
   : null;
 
-const elasticsearchClient = process.env.ELASTICSEARCH_URL
-  ? new ElasticsearchClient({
-      node: process.env.ELASTICSEARCH_URL,
-      ...(process.env.ELASTICSEARCH_API_KEY ? { auth: { apiKey: process.env.ELASTICSEARCH_API_KEY } } : {}),
-    })
-  : null;
-
 const providerSecretStore = postgresPool ? new SupabaseVaultSecretStore(postgresPool) : null;
 
 class DataPlaneShutdown implements OnApplicationShutdown {
-  constructor(
-    private readonly postgres: Pool | null,
-    private readonly elasticsearch: ElasticsearchClient | null,
-  ) {}
+  constructor(private readonly postgres: Pool | null) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await Promise.allSettled([
-      this.postgres?.end(),
-      this.elasticsearch?.close(),
-    ]);
+    await Promise.allSettled([this.postgres?.end()]);
   }
 }
 
@@ -72,14 +57,13 @@ class DataPlaneShutdown implements OnApplicationShutdown {
 @Module({
   providers: [
     { provide: POSTGRES_POOL, useValue: postgresPool },
-    { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
     { provide: PROVIDER_SECRET_STORE, useValue: providerSecretStore },
     ClamAvScannerService,
     {
       provide: DataPlaneShutdown,
-      useFactory: () => new DataPlaneShutdown(postgresPool, elasticsearchClient),
+      useFactory: () => new DataPlaneShutdown(postgresPool),
     },
   ],
-  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, PROVIDER_SECRET_STORE, ClamAvScannerService],
+  exports: [POSTGRES_POOL, PROVIDER_SECRET_STORE, ClamAvScannerService],
 })
 export class DataPlaneModule {}
