@@ -1,9 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { BlobServiceClient } from '@azure/storage-blob';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
-import { BLOB_SERVICE_CLIENT } from '../tokens';
+import { deleteSourceObject, readSourceObject } from './knowledge-source-store';
 import { ClamAvScannerService } from './clamav-scanner.service';
 import { KnowledgeEmbeddingsService } from './knowledge-embeddings.service';
 
@@ -44,13 +43,11 @@ export class KnowledgeIngestionService {
     private readonly database: TenantDatabaseService,
     private readonly scanner: ClamAvScannerService,
     private readonly embeddings: KnowledgeEmbeddingsService,
-    @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
   ) {}
 
   async indexSource(principal: VaxiPrincipal, knowledgeBaseId: string, sourceId: string) {
     const tenantId = this.requireTenant(principal);
     this.requireAuthor(principal);
-    if (!this.blobService) throw new ServiceUnavailableException('VAXI source storage is not configured.');
 
     const source = await this.database.withTenant(principal, tenantId, async (client) => {
       const selected = await client.query(
@@ -77,10 +74,9 @@ export class KnowledgeIngestionService {
       };
     });
 
-    const container = this.blobService.getContainerClient(process.env.AZURE_STORAGE_CONTAINER ?? 'vaxi-assets');
     let bytes: Buffer;
     try {
-      bytes = await container.getBlockBlobClient(source.blobKey).downloadToBuffer(0, 64 * 1024);
+      bytes = await this.database.withTenant(principal, tenantId, (client) => readSourceObject(client, tenantId, source.blobKey));
     } catch {
       await this.markFailed(principal, sourceId, 'content_invalid');
       throw new ServiceUnavailableException('VAXI could not read the quarantined source.');
@@ -111,7 +107,7 @@ export class KnowledgeIngestionService {
           [tenantId, principal.userId, sourceId, JSON.stringify({ scanEngine: 'clamd' })],
         );
       });
-      await container.getBlockBlobClient(source.blobKey).deleteIfExists().catch(() => undefined);
+      await this.database.withTenant(principal, tenantId, (client) => deleteSourceObject(client, tenantId, source.blobKey)).catch(() => undefined);
       return { id: sourceId, status: 'rejected', indexed: false };
     }
 

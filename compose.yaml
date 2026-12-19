@@ -32,14 +32,6 @@ services:
       timeout: 5s
       retries: 30
 
-  azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
-    command: ["azurite", "--blobHost", "0.0.0.0", "--location", "/data", "--disableProductStyleUrl", "--disableTelemetry"]
-    ports:
-      - "127.0.0.1:10000:10000"
-    volumes:
-      - vaxi-blob:/data
-
   clamav:
     image: clamav/clamav:1.5
     volumes:
@@ -58,12 +50,8 @@ services:
       OIDC_JWKS_URL: ${OIDC_JWKS_URL:-}
       DATABASE_URL: postgresql://vaxi:${VAXI_LOCAL_POSTGRES_PASSWORD:-vaxi-local-only}@postgres:5432/vaxi_os
       ELASTICSEARCH_URL: http://elasticsearch:9200
-      AZURE_STORAGE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
-      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
-      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
-      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
       AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
       AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-}
       VAXI_META_OPENAI_COMPATIBLE_URL: ${VAXI_META_OPENAI_COMPATIBLE_URL:-}
@@ -91,12 +79,7 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-      azurite:
-        condition: service_started
-      clamav:
-        condition: service_started
-
-  web:
+      web:
     build:
       context: .
       dockerfile: Dockerfile
@@ -131,5 +114,4 @@ services:
 volumes:
   vaxi-postgres:
   vaxi-elasticsearch:
-  vaxi-blob:
   vaxi-clamav:

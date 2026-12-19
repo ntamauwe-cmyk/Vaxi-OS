@@ -22,9 +22,6 @@ async function bootstrap(): Promise<void> {
       'OTEL_EXPORTER_OTLP_ENDPOINT',
     ];
     const missing = required.filter((name) => !process.env[name]?.trim());
-    if (!process.env.AZURE_STORAGE_CONNECTION_STRING && !process.env.AZURE_STORAGE_ACCOUNT_URL) {
-      missing.push('AZURE_STORAGE_CONNECTION_STRING or AZURE_STORAGE_ACCOUNT_URL');
-    }
     if (missing.length) {
       throw new Error(`Production configuration is incomplete: ${missing.join(', ')}`);
     }

@@ -1,12 +1,9 @@
 import { Global, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
-import { DefaultAzureCredential } from '@azure/identity';
-import { BlobServiceClient } from '@azure/storage-blob';
 import { SupabaseVaultSecretStore } from './provider-secret-store';
 import { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import { Pool } from 'pg';
 import { ClamAvScannerService } from './knowledge/clamav-scanner.service';
 import {
-  BLOB_SERVICE_CLIENT,
   PROVIDER_SECRET_STORE,
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
@@ -55,12 +52,6 @@ const elasticsearchClient = process.env.ELASTICSEARCH_URL
     })
   : null;
 
-const blobServiceClient = process.env.AZURE_STORAGE_CONNECTION_STRING
-  ? BlobServiceClient.fromConnectionString(process.env.AZURE_STORAGE_CONNECTION_STRING)
-  : process.env.AZURE_STORAGE_ACCOUNT_URL
-    ? new BlobServiceClient(process.env.AZURE_STORAGE_ACCOUNT_URL, new DefaultAzureCredential())
-    : null;
-
 const providerSecretStore = postgresPool ? new SupabaseVaultSecretStore(postgresPool) : null;
 
 class DataPlaneShutdown implements OnApplicationShutdown {
@@ -82,7 +73,6 @@ class DataPlaneShutdown implements OnApplicationShutdown {
   providers: [
     { provide: POSTGRES_POOL, useValue: postgresPool },
     { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
-    { provide: BLOB_SERVICE_CLIENT, useValue: blobServiceClient },
     { provide: PROVIDER_SECRET_STORE, useValue: providerSecretStore },
     ClamAvScannerService,
     {
@@ -90,6 +80,6 @@ class DataPlaneShutdown implements OnApplicationShutdown {
       useFactory: () => new DataPlaneShutdown(postgresPool, elasticsearchClient),
     },
   ],
-  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, BLOB_SERVICE_CLIENT, PROVIDER_SECRET_STORE, ClamAvScannerService],
+  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, PROVIDER_SECRET_STORE, ClamAvScannerService],
 })
 export class DataPlaneModule {}
