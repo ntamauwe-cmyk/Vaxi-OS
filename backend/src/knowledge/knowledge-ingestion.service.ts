@@ -1,16 +1,18 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { BlobServiceClient } from '@azure/storage-blob';
-import type { QdrantClient } from '@qdrant/js-client-rest';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
-import { BLOB_SERVICE_CLIENT, QDRANT_CLIENT } from '../tokens';
+import { BLOB_SERVICE_CLIENT } from '../tokens';
 import { ClamAvScannerService } from './clamav-scanner.service';
 import { KnowledgeEmbeddingsService } from './knowledge-embeddings.service';
 
 const knowledgeAuthors = new Set(['owner', 'admin', 'developer', 'researcher']);
 const logger = new Logger('KnowledgeIngestionService');
-const collection = 'vaxi_knowledge_chunks';
+
+function toVectorLiteral(vector: number[]): string {
+  return `[${vector.join(',')}]`;
+}
 
 function splitIntoChunks(text: string): string[] {
   const normalized = text.replace(/\r\n?/g, '\n').trim();
@@ -43,7 +45,6 @@ export class KnowledgeIngestionService {
     private readonly scanner: ClamAvScannerService,
     private readonly embeddings: KnowledgeEmbeddingsService,
     @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
-    @Inject(QDRANT_CLIENT) private readonly qdrant: QdrantClient | null,
   ) {}
 
   async indexSource(principal: VaxiPrincipal, knowledgeBaseId: string, sourceId: string) {
@@ -144,29 +145,9 @@ export class KnowledgeIngestionService {
       await this.markFailed(principal, sourceId, 'embedding_unavailable');
       throw error;
     }
-    if (!this.qdrant) {
-      await this.markFailed(principal, sourceId, 'index_unavailable');
-      throw new ServiceUnavailableException('VAXI vector indexing is not configured.');
-    }
-
     let points: Array<{ id: string; content: string; chunkIndex: number }>;
     try {
-      points = await this.persistChunks(principal, tenantId, knowledgeBaseId, sourceId, chunks);
-      await this.ensureCollection(vectors[0].length);
-      await this.qdrant.upsert(collection, {
-        wait: true,
-        points: points.map((point, index) => ({
-          id: point.id,
-          vector: vectors[index],
-          payload: {
-            tenant_id: tenantId,
-            knowledge_base_id: knowledgeBaseId,
-            source_id: sourceId,
-            chunk_id: point.id,
-            chunk_index: point.chunkIndex,
-          },
-        })),
-      });
+      points = await this.persistChunks(principal, tenantId, knowledgeBaseId, sourceId, chunks, vectors);
     } catch {
       await this.markFailed(principal, sourceId, 'index_unavailable');
       logger.error('Knowledge vector indexing failed; provider details are omitted.');
@@ -204,39 +185,25 @@ export class KnowledgeIngestionService {
       return result.rows[0];
     });
     if (!base) throw new NotFoundException('Knowledge base was not found in this workspace.');
-    if (!this.qdrant) throw new ServiceUnavailableException('VAXI vector search is not configured.');
     const [vector] = await this.embeddings.embed([query.trim()]);
     try {
-      await this.ensureCollection(vector.length);
-      const result = await this.qdrant.query(collection, {
-        query: vector,
-        limit,
-        with_payload: true,
-        filter: { must: [
-          { key: 'tenant_id', match: { value: tenantId } },
-          { key: 'knowledge_base_id', match: { value: knowledgeBaseId } },
-        ] },
-      });
-      const matches = result.points.map((point) => ({ id: String(point.id), score: point.score ?? 0 }));
-      if (!matches.length) return { results: [] };
-      const authorized = await this.database.withTenant(principal, tenantId, async (client) => {
+      const results = await this.database.withTenant(principal, tenantId, async (client) => {
         const rows = await client.query(
           `SELECT chunk.vector_point_id AS id, chunk.content, chunk.chunk_index AS "chunkIndex",
-                  source.id AS "sourceId", source.file_name AS "fileName"
+                  source.id AS "sourceId", source.file_name AS "fileName",
+                  1 - (chunk.embedding OPERATOR(extensions.<=>) $3::extensions.vector) AS score
            FROM knowledge_chunks chunk JOIN knowledge_sources source
              ON source.id = chunk.source_id AND source.tenant_id = chunk.tenant_id
            WHERE chunk.tenant_id = $1 AND chunk.knowledge_base_id = $2
-             AND chunk.vector_point_id = ANY($3::uuid[]) AND chunk.indexed_at IS NOT NULL
-             AND source.status = 'indexed'`,
-          [tenantId, knowledgeBaseId, matches.map((match) => match.id)],
+             AND chunk.embedding IS NOT NULL AND chunk.indexed_at IS NOT NULL
+             AND source.status = 'indexed'
+           ORDER BY chunk.embedding OPERATOR(extensions.<=>) $3::extensions.vector
+           LIMIT $4`,
+          [tenantId, knowledgeBaseId, toVectorLiteral(vector), limit],
         );
         return rows.rows;
       });
-      const rowsById = new Map(authorized.map((row) => [row.id, row]));
-      return { results: matches.flatMap((match) => {
-        const row = rowsById.get(match.id);
-        return row ? [{ ...row, score: match.score, citation: { sourceId: row.sourceId, fileName: row.fileName, chunkIndex: row.chunkIndex } }] : [];
-      }) };
+      return { results: results.map((row) => ({ ...row, score: Number(row.score), citation: { sourceId: row.sourceId, fileName: row.fileName, chunkIndex: row.chunkIndex } })) };
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof NotFoundException || error instanceof ServiceUnavailableException) throw error;
       logger.error('Knowledge retrieval failed; provider details are omitted.');
@@ -244,7 +211,7 @@ export class KnowledgeIngestionService {
     }
   }
 
-  private async persistChunks(principal: VaxiPrincipal, tenantId: string, knowledgeBaseId: string, sourceId: string, chunks: string[]) {
+  private async persistChunks(principal: VaxiPrincipal, tenantId: string, knowledgeBaseId: string, sourceId: string, chunks: string[], vectors: number[][]) {
     return this.database.withTenant(principal, tenantId, async (client) => {
       const points: Array<{ id: string; content: string; chunkIndex: number }> = [];
       for (let index = 0; index < chunks.length; index += 1) {
@@ -252,35 +219,17 @@ export class KnowledgeIngestionService {
         const checksum = createHash('sha256').update(content).digest('hex');
         const result = await client.query(
           `INSERT INTO knowledge_chunks
-             (tenant_id, knowledge_base_id, source_id, chunk_index, content, content_sha256, vector_point_id)
-           VALUES ($1, $2, $3, $4, $5, $6, gen_random_uuid())
+             (tenant_id, knowledge_base_id, source_id, chunk_index, content, content_sha256, vector_point_id, embedding)
+           VALUES ($1, $2, $3, $4, $5, $6, gen_random_uuid(), $7::extensions.vector)
            ON CONFLICT (tenant_id, source_id, chunk_index) DO UPDATE
-             SET content = EXCLUDED.content, content_sha256 = EXCLUDED.content_sha256, indexed_at = NULL
+             SET content = EXCLUDED.content, content_sha256 = EXCLUDED.content_sha256, embedding = EXCLUDED.embedding, indexed_at = NULL
            RETURNING vector_point_id AS id`,
-          [tenantId, knowledgeBaseId, sourceId, index, content, checksum],
+          [tenantId, knowledgeBaseId, sourceId, index, content, checksum, toVectorLiteral(vectors[index])],
         );
         points.push({ id: result.rows[0].id, content, chunkIndex: index });
       }
       return points;
     });
-  }
-
-  private async ensureCollection(vectorSize: number) {
-    if (!this.qdrant) throw new ServiceUnavailableException('VAXI vector indexing is not configured.');
-    const existing = await this.qdrant.getCollections();
-    if (!existing.collections.some((item) => item.name === collection)) {
-      await this.qdrant.createCollection(collection, { vectors: { size: vectorSize, distance: 'Cosine' } });
-    }
-    const indexes: Array<[string, 'keyword']> = [
-      ['tenant_id', 'keyword'], ['knowledge_base_id', 'keyword'], ['source_id', 'keyword'],
-    ];
-    for (const [field_name, field_schema] of indexes) {
-      try {
-        await this.qdrant.createPayloadIndex(collection, { field_name, field_schema, wait: true });
-      } catch (error) {
-        if (!String(error).toLowerCase().includes('already exists')) throw error;
-      }
-    }
   }
 
   private async markFailed(principal: VaxiPrincipal, sourceId: string, failureCode: string, status = 'failed') {

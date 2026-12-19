@@ -3,7 +3,6 @@ import { DefaultAzureCredential } from '@azure/identity';
 import { BlobServiceClient } from '@azure/storage-blob';
 import { SupabaseVaultSecretStore } from './provider-secret-store';
 import { Client as ElasticsearchClient } from '@elastic/elasticsearch';
-import { QdrantClient } from '@qdrant/js-client-rest';
 import { Pool } from 'pg';
 import { ClamAvScannerService } from './knowledge/clamav-scanner.service';
 import {
@@ -11,7 +10,6 @@ import {
   PROVIDER_SECRET_STORE,
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
-  QDRANT_CLIENT,
 } from './tokens';
 
 const logger = new Logger('DataPlane');
@@ -57,13 +55,6 @@ const elasticsearchClient = process.env.ELASTICSEARCH_URL
     })
   : null;
 
-const qdrantClient = process.env.QDRANT_URL
-  ? new QdrantClient({
-      url: process.env.QDRANT_URL,
-      ...(process.env.QDRANT_API_KEY ? { apiKey: process.env.QDRANT_API_KEY } : {}),
-    })
-  : null;
-
 const blobServiceClient = process.env.AZURE_STORAGE_CONNECTION_STRING
   ? BlobServiceClient.fromConnectionString(process.env.AZURE_STORAGE_CONNECTION_STRING)
   : process.env.AZURE_STORAGE_ACCOUNT_URL
@@ -91,7 +82,6 @@ class DataPlaneShutdown implements OnApplicationShutdown {
   providers: [
     { provide: POSTGRES_POOL, useValue: postgresPool },
     { provide: ELASTICSEARCH_CLIENT, useValue: elasticsearchClient },
-    { provide: QDRANT_CLIENT, useValue: qdrantClient },
     { provide: BLOB_SERVICE_CLIENT, useValue: blobServiceClient },
     { provide: PROVIDER_SECRET_STORE, useValue: providerSecretStore },
     ClamAvScannerService,
@@ -100,6 +90,6 @@ class DataPlaneShutdown implements OnApplicationShutdown {
       useFactory: () => new DataPlaneShutdown(postgresPool, elasticsearchClient),
     },
   ],
-  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, QDRANT_CLIENT, BLOB_SERVICE_CLIENT, PROVIDER_SECRET_STORE, ClamAvScannerService],
+  exports: [POSTGRES_POOL, ELASTICSEARCH_CLIENT, BLOB_SERVICE_CLIENT, PROVIDER_SECRET_STORE, ClamAvScannerService],
 })
 export class DataPlaneModule {}
