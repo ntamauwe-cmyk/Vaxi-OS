@@ -46,6 +46,7 @@ jobs:
         run: |
           npm --prefix backend run db:migrate
           node backend/scripts/architecture-smoke.mjs
+          node backend/scripts/knowledge-storage-smoke.mjs
           node backend/scripts/academy-smoke.mjs
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
       - run: terraform -chdir=infra/terraform fmt -check -diff

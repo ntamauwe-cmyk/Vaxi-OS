@@ -1,9 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
-import type { BlobServiceClient } from '@azure/storage-blob';
 import type { VaxiPrincipal } from '../auth/identity.service';
 import { TenantDatabaseService } from '../tenants/tenant-database.service';
-import { BLOB_SERVICE_CLIENT } from '../tokens';
+import { putSourceObject } from './knowledge-source-store';
 import { DomainEventsService } from '../events/domain-events.service';
 import type { CreateKnowledgeBaseDto } from './create-knowledge-base.dto';
 import type { UploadKnowledgeSourceDto } from './upload-knowledge-source.dto';
@@ -17,7 +16,6 @@ const sourceExtensions = { 'text/plain': 'txt', 'text/markdown': 'md', 'text/csv
 export class KnowledgeBasesService {
   constructor(
     private readonly database: TenantDatabaseService,
-    @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
     private readonly domainEvents: DomainEventsService,
   ) {}
 
@@ -91,8 +89,6 @@ export class KnowledgeBasesService {
     if (!knowledgeAuthors.has(principal.tenantRole ?? '')) {
       throw new ForbiddenException('Your workspace role cannot upload knowledge sources.');
     }
-    if (!this.blobService) throw new ServiceUnavailableException('VAXI source storage is not configured.');
-
     const encoded = input.contentBase64;
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
       throw new BadRequestException('Source content must be valid base64 encoded UTF-8 text.');
@@ -125,21 +121,11 @@ export class KnowledgeBasesService {
       if (!base.rows[0]) throw new NotFoundException('Knowledge base was not found in this workspace.');
     });
 
-    const containerName = process.env.AZURE_STORAGE_CONTAINER ?? 'vaxi-assets';
     const sourceId = randomUUID();
     const fileName = input.fileName.replace(/[\\/\u0000-\u001f]/g, '_').trim().slice(0, 180) || 'source';
     const checksum = createHash('sha256').update(bytes).digest('hex');
     const blobKey = `${tenantId}/${knowledgeBaseId}/${sourceId}.${sourceExtensions[input.contentType]}`;
-    const container = this.blobService.getContainerClient(containerName);
-    const blob = container.getBlockBlobClient(blobKey);
-    let uploaded = false;
-
     try {
-      await container.createIfNotExists();
-      uploaded = true;
-      await blob.uploadData(bytes, {
-        blobHTTPHeaders: { blobContentType: input.contentType, blobCacheControl: 'no-store' },
-      });
       return await this.database.withTenant(principal, tenantId, async (client) => {
         const inserted = await client.query(
           `INSERT INTO knowledge_sources
@@ -148,6 +134,7 @@ export class KnowledgeBasesService {
            RETURNING id, file_name AS "fileName", content_type AS "contentType", checksum_sha256 AS "checksumSha256", status, created_at AS "createdAt"`,
           [sourceId, tenantId, knowledgeBaseId, principal.userId, fileName, input.contentType, blobKey, checksum],
         );
+        await putSourceObject(client, tenantId, blobKey, input.contentType, bytes);
         await client.query(
           `INSERT INTO audit_events (tenant_id, actor_id, action, resource_type, resource_id, outcome, details)
            VALUES ($1, $2, 'knowledge_source.uploaded', 'knowledge_source', $3, 'success', $4::jsonb)`,
@@ -161,7 +148,6 @@ export class KnowledgeBasesService {
         return { ...inserted.rows[0], scanRequired: true, indexed: false };
       });
     } catch (error) {
-      if (uploaded) await blob.deleteIfExists().catch(() => undefined);
       if (error instanceof NotFoundException || error instanceof ForbiddenException || error instanceof BadRequestException) throw error;
       logger.error('Knowledge source upload failed; storage details are omitted.');
       throw new ServiceUnavailableException('VAXI could not store this knowledge source.');

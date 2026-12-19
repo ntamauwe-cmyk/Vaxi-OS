@@ -1,10 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { BlobServiceClient } from '@azure/storage-blob';
 import type { Client as ElasticsearchClient } from '@elastic/elasticsearch';
 import type { Pool } from 'pg';
 import { ClamAvScannerService } from '../knowledge/clamav-scanner.service';
 import {
-  BLOB_SERVICE_CLIENT,
   ELASTICSEARCH_CLIENT,
   POSTGRES_POOL,
 } from '../tokens';
@@ -19,7 +17,6 @@ export class HealthService {
   constructor(
     @Inject(POSTGRES_POOL) private readonly postgres: Pool | null,
     @Inject(ELASTICSEARCH_CLIENT) private readonly elasticsearch: ElasticsearchClient | null,
-    @Inject(BLOB_SERVICE_CLIENT) private readonly blobService: BlobServiceClient | null,
     private readonly scanner: ClamAvScannerService,
   ) {}
 
@@ -31,7 +28,7 @@ export class HealthService {
         const result = await this.postgres!.query("SELECT 1 FROM pg_extension WHERE extname = 'vector'");
         if (!result.rowCount) throw new Error('vector_extension_missing');
       } : null),
-      this.check('azure_blob', this.blobService ? () => this.blobService!.getAccountInfo() : null),
+      this.check('source_storage', this.postgres ? () => this.postgres!.query('SELECT 1 FROM knowledge_source_objects LIMIT 1') : null),
       this.check('clamav', process.env.CLAMAV_HOST ? () => this.scanner.ping() : null),
     ]);
     return checks;
